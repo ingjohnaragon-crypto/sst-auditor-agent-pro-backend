@@ -1,0 +1,183 @@
+# Ticket enriquecido: SP-246 — Reportes PDF del SG-SST
+
+## Descripción original
+Lleva a documentos descargables la evaluación inicial y el reporte ejecutivo que el mockup arma en el navegador. Los datos salen de la autoevaluación () y de la matriz (). Fuera de alcance: política redactada por un modelo de lenguaje y la multa potencial.
+
+## Descripción mejorada
+
+La épica mueve al **backend** la generación de tres PDF que el mockup hoy arma en el navegador: evaluación inicial Res. 0312, reporte ejecutivo SST y plantilla de acta COPASST. El cliente Angular solo pide el binario con Bearer y dispara la descarga; **no recalcula** puntaje 0312 ni NP/NR de la GTC 45.
+
+Fuera de alcance (explícito): política redactada por un modelo de lenguaje y la multa potencial ilustrativa del mockup.
+
+### Fuentes de datos (ya existen)
+
+- Autoevaluación finalizada: `puntaje_total`, `requiere_plan_mejora`, `calificaciones[]` (`GET /api/v1/autoevaluaciones/{id}`).
+- Cumplimiento por fase PHVA: `GET /api/v1/autoevaluaciones/{id}/cumplimiento-phva` (`fases[]` con peso, puntaje y porcentaje).
+- Catálogo de estándares: `GET /api/v1/estandares-minimos` (nombre, ciclo PHVA, peso).
+- Matriz GTC 45: `GET /api/v1/empresas/{empresa_id}/matriz-riesgos` (ND, NE, NC, NP, NR, `interpretacion_nr`).
+- Conteos I–IV: `GET /api/v1/empresas/{empresa_id}/resumen-ejecutivo` → `distribucion_riesgos`.
+- Empresa: `razon_social`, `nit`, `actividad_economica` (no hay campo `sector`; usar actividad económica), `nivel_riesgo_arl`.
+
+La “valoración” del PDF de evaluación inicial se expresa con el **puntaje persistido** y si `requiere_plan_mejora` es verdadero (umbral 85). No se inventa un enum nuevo ni se recalcula el motor.
+
+### Generación PDF
+
+Hoy no hay librería de PDF. Se agrega **reportlab** (puro Python, sin binarios del sistema). Un servicio de aplicación por tipo de reporte compone el documento en memoria y el router responde con el mismo patrón de descarga ya usado en documentos/archivos: `Response` + `Content-Disposition: attachment` + `application/pdf`. El PDF **no se guarda en R2** en esta épica: se genera bajo demanda.
+
+Nombres sugeridos (ASCII seguro en el header):
+
+- `evaluacion-inicial-{slug_empresa}-{YYYYMMDD}.pdf`
+- `reporte-ejecutivo-{slug_empresa}-{YYYYMMDD}.pdf`
+- `acta-copasst-{slug_empresa}-{YYYYMMDD}.pdf`
+
+### Pantalla (SP-272)
+
+Vive en `sst-auditor-agent-pro-frontend`: descarga en detalle del diagnóstico, en el inicio (reporte ejecutivo) y en el gestor documental (acta COPASST). Errores 401/403 usan la alerta compartida.
+
+## Criterios de aceptación
+- [ ] Una autoevaluación **finalizada** produce el PDF de evaluación inicial con empresa, puntaje, fases PHVA y listado de estándares aplicables con su estado; el puntaje es el persistido.
+- [ ] Una empresa sin peligros genera el reporte ejecutivo con tabla vacía, conteos en cero y el puntaje 0312 vigente (si hay autoevaluación finalizada; si no, se documenta el comportamiento 404/409 acordado en SP-270).
+- [ ] El acta COPASST abre con razón social, NIT y actividad económica; orden del día genérico; firmas de empleador y trabajadores en blanco (no inventa nombres).
+- [ ] Los tres endpoints exigen sesión Bearer; `CONSULTA` puede descargar; un anónimo recibe 401.
+- [ ] El nombre del archivo en `Content-Disposition` incluye empresa (slug) y fecha.
+- [ ] No se implementa política por LLM ni multa potencial.
+- [ ] `pytest` en verde y cobertura de ramas ≥ 90 % en el código nuevo.
+
+## Campos y endpoints
+
+Autenticación: Bearer. Lectura: cualquier rol autenticado incluido `CONSULTA`. No hay cuerpo de request.
+
+- `GET /api/v1/autoevaluaciones/{autoevaluacion_id}/reporte-evaluacion-inicial`
+  - 200 `application/pdf` si la autoevaluación está finalizada (`puntaje_total` no nulo).
+  - 404 `AUTOEVALUACION_NO_ENCONTRADA`.
+  - 409 `AUTOEVALUACION_NO_FINALIZADA` si aún es borrador.
+  - Contenido: cabecera empresa; puntaje total; indicador de plan de mejora; tabla por fase PHVA; listado de estándares del perfil con resultado (`CUMPLE` / `NO_CUMPLE` / `NO_APLICA`).
+
+- `GET /api/v1/empresas/{empresa_id}/reporte-ejecutivo`
+  - 200 `application/pdf`.
+  - 404 `EMPRESA_NO_ENCONTRADA`.
+  - Contenido: datos de empresa; puntaje 0312 de la última autoevaluación finalizada (si no hay, sección con “sin evaluación finalizada”); conteo de riesgos por nivel I–IV; tabla de peligros con ND, NE, NC, NP, NR e `interpretacion_nr`.
+
+- `GET /api/v1/empresas/{empresa_id}/acta-copasst`
+  - 200 `application/pdf`.
+  - 404 `EMPRESA_NO_ENCONTRADA`.
+  - Contenido: plantilla con razón social, NIT, actividad económica; orden del día (ítems fijos de plantilla); bloques de firma vacíos para representantes del empleador y de los trabajadores.
+
+Errores: cuerpo `RespuestaError` (`exito`, `codigo`, `mensaje`, `detalle`) cuando la respuesta no es el binario.
+
+## Archivos a crear o modificar
+- `requirements.txt` / `pyproject.toml` — agregar `reportlab` — Modify
+- `src/application/services/servicio_reporte_evaluacion_inicial.py` — Application — Create
+- `src/application/services/servicio_reporte_ejecutivo.py` — Application — Create
+- `src/application/services/servicio_acta_copasst.py` — Application — Create
+- `src/application/services/utilidades_pdf.py` (o módulo compartido de layout/nombre de archivo) — Application — Create
+- `src/presentation/routers/reportes_router.py` (o endpoints en routers existentes de autoevaluación/empresa) — Presentation — Create
+- `src/presentation/dependencies/` — DI de los servicios de reporte — Modify
+- `ai-specs/specs/api-spec.yml` — documentar los tres GET — Modify
+- `tests/unit/application/test_servicio_reporte_*.py` — Create
+- `tests/integration/test_reportes_pdf.py` — Create
+- Frontend (SP-272): acciones de descarga en diagnóstico, inicio y documentos — Create/Modify en `sst-auditor-agent-pro-frontend`
+
+## Casos de prueba unitarios
+- Evaluación inicial: autoevaluación finalizada → bytes PDF y `Content-Type`/`Content-Disposition` correctos; borrador → 409.
+- Evaluación inicial: el puntaje del PDF coincide con `puntaje_total` persistido (doble del repositorio, sin recalcular).
+- Reporte ejecutivo: empresa sin peligros → PDF con tabla vacía y conteos 0.
+- Reporte ejecutivo: NP/NR tomados de la evaluación persistida (no se llaman fórmulas GTC en el servicio de PDF).
+- Acta COPASST: incluye razón social y NIT; no aparecen nombres de personas inventados.
+- `CONSULTA` descarga los tres con 200; sin token → 401.
+- Nombre de archivo contiene slug de empresa y fecha.
+
+## Requisitos no funcionales
+- El cliente no recalcula 0312 ni GTC 45; solo descarga.
+- Generación en memoria; tope razonable de tamaño (empresas con muchas filas de matriz); sin persistir el PDF en R2 en esta épica.
+- Sanitizar `Content-Disposition` (sin comillas rotas ni caracteres de control), igual que descargas actuales.
+- Cobertura del servicio y del router ≥ 90 % de ramas en el código nuevo.
+- Dependencia `reportlab` pinneada en el lock/requirements.
+
+## Puntos de historia
+<!-- STORY_POINTS:21 -->
+**21** — tres generadores PDF + wiring API + descarga Angular (SP-269 8, SP-270 5, SP-271 3, SP-272 5). Sin LLM ni multa.
+<!-- /STORY_POINTS -->
+
+## Subtareas
+
+<!-- SUBTASK:SP-269 -->
+### Subtarea: SP-269 — Generar PDF de evaluación inicial 0312
+
+#### Descripción original
+Historia base: . Endpoint que arma un PDF con empresa, puntaje, valoración, fases PHVA y el listado de estándares aplicables con su estado. El puntaje es el del motor, no un recálculo nuevo. Criterios: una autoevaluación finalizada produce el archivo; el nombre incluye la empresa y la fecha.
+
+#### Descripción mejorada
+Implementar `GET /api/v1/autoevaluaciones/{id}/reporte-evaluacion-inicial` con reportlab. El servicio lee la autoevaluación finalizada, la empresa, el cumplimiento PHVA y las calificaciones; arma el PDF en memoria. “Valoración” = puntaje total + bandera `requiere_plan_mejora` (umbral 85). No invoca de nuevo el motor de calificación.
+
+#### Criterios de aceptación
+- [ ] Autoevaluación finalizada → 200 PDF con empresa, puntaje, fases y estándares con estado.
+- [ ] Borrador → 409 `AUTOEVALUACION_NO_FINALIZADA`.
+- [ ] `Content-Disposition` incluye slug de empresa y fecha.
+- [ ] El puntaje del PDF es el persistido.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — layout PDF + orquestación de repositorios existentes + pruebas.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-269 -->
+
+<!-- SUBTASK:SP-270 -->
+### Subtarea: SP-270 — Generar PDF de reporte ejecutivo SST
+
+#### Descripción original
+Historia base:  y . PDF con datos de la empresa, puntaje 0312, conteo de riesgos por nivel y tabla de peligros con ND, NE, NC, NP, NR y nivel. NP y NR salen de la evaluación persistida. Criterios: una empresa sin peligros genera el reporte con la tabla vacía y el puntaje vigente.
+
+#### Descripción mejorada
+Implementar `GET /api/v1/empresas/{empresa_id}/reporte-ejecutivo`. Compone empresa + última autoevaluación finalizada (puntaje) + `distribucion_riesgos` del resumen ejecutivo + filas de `matriz-riesgos`. NP, NR e `interpretacion_nr` salen de lo persistido. Empresa sin peligros: tabla vacía y conteos en cero.
+
+#### Criterios de aceptación
+- [ ] Empresa válida → 200 PDF.
+- [ ] Sin peligros → tabla vacía, conteos 0, puntaje vigente si hay evaluación finalizada.
+- [ ] No se recalculan fórmulas GTC 45 en el servicio de PDF.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — layout + reuso de resumen/matriz + pruebas del caso vacío.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-270 -->
+
+<!-- SUBTASK:SP-271 -->
+### Subtarea: SP-271 — Generar plantilla PDF de acta COPASST
+
+#### Descripción original
+Historia base:  (empresa). Plantilla con razón social, NIT y sector, orden del día y espacios en blanco para representantes del empleador y de los trabajadores. No inventa nombres de personas. Criterios: el PDF abre con los datos de la empresa seleccionada y los campos de firma quedan vacíos.
+
+#### Descripción mejorada
+Implementar `GET /api/v1/empresas/{empresa_id}/acta-copasst`. Plantilla fija: cabecera con `razon_social`, `nit` y `actividad_economica` (en lugar de “sector”, que no existe en el modelo); orden del día estático; líneas de firma vacías. No consulta usuarios ni inventa nombres.
+
+#### Criterios de aceptación
+- [ ] PDF con datos de la empresa seleccionada.
+- [ ] Firmas vacías; sin nombres de personas.
+- [ ] 404 si la empresa no existe.
+
+#### Puntos de historia
+<!-- STORY_POINTS:3 -->
+**3** — plantilla simple + prueba de contenido mínimo.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-271 -->
+
+<!-- SUBTASK:SP-272 -->
+### Subtarea: SP-272 — Descargar los reportes desde Angular
+
+#### Descripción original
+Historia base:  y . Acción de descarga de la evaluación inicial en el detalle del diagnóstico, del reporte ejecutivo en el inicio y del acta COPASST en el gestor documental. Criterios: el archivo se descarga con el nombre que envía el API; un error de permisos muestra la alerta compartida y no un fallo mudo.
+
+#### Descripción mejorada
+En `sst-auditor-agent-pro-frontend`: servicios HTTP que pidan el PDF con `responseType: 'blob'` y Bearer (mismo patrón que archivos/documentos). Botones en: detalle de autoevaluación (evaluación inicial), dashboard/inicio (reporte ejecutivo), feature documentos (acta COPASST). Usar el `filename` de `Content-Disposition` cuando venga; ante 401/403 mostrar la alerta compartida.
+
+#### Criterios de aceptación
+- [ ] Las tres acciones descargan el archivo con el nombre del API.
+- [ ] Error de permisos → alerta compartida, sin fallo silencioso.
+- [ ] No se firmán URLs de R2 ni se recalcula en el cliente.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — tres puntos de UI + servicio blob + manejo de error.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-272 -->
