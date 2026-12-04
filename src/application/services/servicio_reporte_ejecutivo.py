@@ -31,17 +31,15 @@ class ServicioReporteEjecutivo:
         matriz = await self._matriz.obtener_matriz(empresa_id)
         conteos = self._contar_niveles(matriz)
 
+        # El listado histórico incluye puntaje_total; solo omite calificaciones.
         historico = await self._autoevaluaciones.listar_por_empresa(empresa_id)
         finalizadas = [a for a in historico if a.puntaje_total is not None]
         requiere_plan = False
         puntaje_texto = "Sin evaluación finalizada"
         if finalizadas:
             elegida = max(finalizadas, key=lambda a: (a.fecha, a.fecha_creacion))
-            # listar no trae puntaje en algunos caminos; obtener detalle
-            detalle = await self._autoevaluaciones.obtener(elegida.id)
-            if detalle.puntaje_total is not None:
-                puntaje_texto = str(detalle.puntaje_total)
-                requiere_plan = detalle.requiere_plan_mejora
+            puntaje_texto = str(elegida.puntaje_total)
+            requiere_plan = elegida.requiere_plan_mejora
 
         filas_peligros: list[list[str]] = [
             ["Proceso", "Peligro", "ND", "NE", "NC", "NP", "NR", "Nivel"],

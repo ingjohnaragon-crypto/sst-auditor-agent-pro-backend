@@ -2,7 +2,7 @@
 name = "sst-auditor-agent-pro-backend"
 version = "0.1.0"
 description = "Backend de SST Auditor Agent Pro — FastAPI + Domain-Driven Design"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<4"
 dependencies = [
     "fastapi==0.136.1",
     "uvicorn[standard]==0.46.0",

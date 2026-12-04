@@ -138,6 +138,46 @@ async def test_reporte_ejecutivo_y_acta_sin_peligros(
     assert "acta-copasst-" in acta.headers["content-disposition"]
 
 
+async def test_consulta_puede_descargar_reportes(
+    cliente_async: AsyncClient,
+    usuarios_semilla: UsuariosSemilla,
+    catalogo_semilla: CatalogoSemilla,
+) -> None:
+    token_admin = await obtener_token(cliente_async, usuarios_semilla)
+    headers_admin = bearer(token_admin)
+    empresa_id, auto_id = await _crear_empresa_y_auto_finalizada(
+        cliente_async, headers_admin, catalogo_semilla, nit="900246004-4"
+    )
+
+    token_consulta = await obtener_token(
+        cliente_async,
+        usuarios_semilla,
+        correo=usuarios_semilla.correo_consulta,
+    )
+    headers = bearer(token_consulta)
+
+    evaluacion = await cliente_async.get(
+        f"/api/v1/autoevaluaciones/{auto_id}/reporte-evaluacion-inicial",
+        headers=headers,
+    )
+    assert evaluacion.status_code == 200
+    assert evaluacion.content.startswith(b"%PDF")
+
+    ejecutivo = await cliente_async.get(
+        f"/api/v1/empresas/{empresa_id}/reporte-ejecutivo",
+        headers=headers,
+    )
+    assert ejecutivo.status_code == 200
+    assert ejecutivo.content.startswith(b"%PDF")
+
+    acta = await cliente_async.get(
+        f"/api/v1/empresas/{empresa_id}/acta-copasst",
+        headers=headers,
+    )
+    assert acta.status_code == 200
+    assert acta.content.startswith(b"%PDF")
+
+
 async def test_reportes_requieren_token(
     cliente_async: AsyncClient,
 ) -> None:
