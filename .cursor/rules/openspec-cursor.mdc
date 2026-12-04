@@ -42,3 +42,18 @@ por stdin. Si el CLI dice que el prompt está listo:
 ## Agente activo
 
 Preferir `os-agent cursor`. Claude Code (`cli`) es opcional; no es el default.
+
+## HU padre + subtareas
+
+Si el plan tiene `### Mapeo de subtareas`:
+
+- Al **empezar cada subtarea**: `os-develop <HU> <SUB>` o `os-transition <SUB> "En curso"`.
+- **Review** / **Approve** del PR de la HU: el CLI pasa En revisión / Listo a la HU y a las subtareas del plan (no las de otro lado).
+
+## Cierre Listo (HU / subtareas)
+
+Al marcar **Listo** (p. ej. tras APPROVE en `os-review-apply` o `os-transition`):
+
+- Historia con subtareas: **solo** Listo si todas las subtareas están done; si faltan, no la cierres.
+- Subtarea: Listo de la subtarea; si ya no quedan hermanas pendientes, cierra también la HU padre.
+- Usa `os_jira_mark_listo` / `os_jira_approve_work_scope` del CLI; no fuerces Listo saltándote el chequeo.

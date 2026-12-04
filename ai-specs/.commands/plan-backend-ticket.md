@@ -66,16 +66,20 @@ If the ticket already has story points in Jira, confirm or propose an adjustment
 - Active stack: `<stack>` (`<label>`)
 - Layers involved and which files are affected per layer
 
-### `### Subtask Mapping`
+### `### Mapeo de subtareas` / `### Subtask Mapping`
 If the `## Subtasks` context block lists Jira subtasks, add a table mapping each
-subtask to the Implementation Step(s) below that fulfill it:
+subtask to the Implementation Step(s) below that fulfill it. **Only include
+subtasks that belong to this plan/side** (do not list frontend-only keys in a
+backend plan, or vice versa). OpenSpec uses this section to transition each
+subtask to En curso / En revisión / Listo during develop, review and approve.
 
 | Subtask key | Summary | Implementation Step(s) |
 |---|---|---|
 | `<SUBTASK-KEY>` | `<summary>` | Step `<n>`, Step `<n>` |
 
-If the context block reports no subtasks, write: "No subtasks — plan derived
-directly from the HU."
+If the context block reports no subtasks, write: "No hay subtareas — plan
+derivado directamente de la HU." / "No subtasks — plan derived directly from
+the HU."
 
 ### `## 3. Implementation Steps`
 

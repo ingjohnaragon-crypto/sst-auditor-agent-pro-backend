@@ -32,5 +32,13 @@ if [ "$TRANSITION" = "--list" ] || [ -z "$TRANSITION" ]; then
   printf "Move to: "; read -r TRANSITION
 fi
 
-os_jira_transition "$TICKET_ID" "$TRANSITION"
+# Listo respeta HU/subtareas: no cierra historia con pendientes; subtarea puede cerrar la padre.
+case "$TRANSITION" in
+  [Ll]isto|[Dd]one|[Ff]inalizad*)
+    os_jira_mark_listo "$TICKET_ID"
+    ;;
+  *)
+    os_jira_transition "$TICKET_ID" "$TRANSITION"
+    ;;
+esac
 os_divider
