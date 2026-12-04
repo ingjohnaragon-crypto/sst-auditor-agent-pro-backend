@@ -77,11 +77,11 @@ BASE_STANDARDS="";   BASE_FILE="$OS_REPO_ROOT/ai-specs/specs/base-standards.mdc"
 PLAN_CONTENT=""
 TICKET_ID=$(echo "$PR_BRANCH" | grep -oE '[A-Z]+-[0-9]+' | head -1 || true)
 if [ -n "$TICKET_ID" ]; then
-  PLAN_FILE="$OS_REPO_ROOT/ai-specs/changes/planes/${TICKET_ID}/${TICKET_ID}_backend.md"
+  PLAN_FILE="$(os_plan_file_for_ticket "$TICKET_ID")"
   [ -f "$PLAN_FILE" ] && PLAN_CONTENT=$(cat "$PLAN_FILE")
-  # ── Move ticket to En revisión ─────────────────────────────
+  # ── Move ticket + subtareas del plan a En revisión ─────────
   os_require_jira_env
-  os_jira_transition "$TICKET_ID" "En revisión" || true
+  os_jira_transition_work_scope "$TICKET_ID" "En revisión" "$PLAN_FILE"
 fi
 
 # ── Load review task template ─────────────────────────────────

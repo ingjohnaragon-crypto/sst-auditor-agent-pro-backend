@@ -106,7 +106,9 @@ case "$VERDICT" in
       | grep -oE '[A-Z]+-[0-9]+' | head -1 || true)
     if [ -n "$TICKET_ID" ]; then
       os_require_jira_env
-      os_jira_transition "$TICKET_ID" "Listo" || true
+      PLAN_FILE="$(os_plan_file_for_ticket "$TICKET_ID")"
+      # HU+plan: Listo en subtareas del alcance y luego HU si ya no quedan pendientes.
+      os_jira_approve_work_scope "$TICKET_ID" "$PLAN_FILE"
     fi
     ;;
   *REQUEST*)

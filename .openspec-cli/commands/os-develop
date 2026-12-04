@@ -3,6 +3,7 @@
 set -e
 
 TICKET_ID="${1:-}"
+SUBTASK_ID="${2:-}"
 CLI_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 . "$CLI_DIR/lib/colors.sh"
@@ -12,7 +13,8 @@ CLI_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 . "$CLI_DIR/lib/language.sh"
 
 if [ -z "$TICKET_ID" ]; then
-  os_error "Usage: os-develop <TICKET-ID>"
+  os_error "Usage: os-develop <TICKET-ID> [SUBTASK-ID]"
+  os_info  "Si la HU tiene subtareas en el plan: os-develop SP-246 SP-269 al empezar cada una."
   exit 1
 fi
 
@@ -27,11 +29,34 @@ os_require_jira_env
 os_jira_fetch_ticket "$TICKET_ID"
 os_jira_print_ticket
 
-# ── Move ticket to En curso ──────────────────────────────────
+PLAN_FILE="$(os_plan_file_for_ticket "$TICKET_ID")"
+
+# ── Move ticket / subtarea to En curso ───────────────────────
 os_jira_transition "$TICKET_ID" "En curso" || true
+if [ -n "$SUBTASK_ID" ]; then
+  os_step "Iniciando subtarea $SUBTASK_ID → En curso"
+  os_jira_transition "$SUBTASK_ID" "En curso" || true
+fi
+os_jira_resolve_work_subtasks "$TICKET_ID" "$PLAN_FILE"
+SUBTASK_TRANSITION_SECTION=""
+if [ -n "$JIRA_WORK_SUBTASKS" ]; then
+  os_info "Subtareas del plan/HU (transicionar En curso al empezar cada una):"
+  for _s in $JIRA_WORK_SUBTASKS; do os_info "  - $_s"; done
+  SUBTASK_TRANSITION_SECTION="## Transiciones Jira por subtarea (obligatorio)
+Esta es una HU padre con subtareas mapeadas en el plan: $JIRA_WORK_SUBTASKS
+
+Antes de implementar cada subtarea, ejecuta en este repo (Git Bash):
+\`\`\`bash
+./.openspec-cli/commands/os-transition <SUBTASK-ID> \"En curso\"
+\`\`\`
+o vuelve a invocar \`os-develop $TICKET_ID <SUBTASK-ID>\`.
+
+No marques la HU como Listo hasta cerrar las subtareas del alcance.
+En review/approve el CLI moverá el alcance a En revisión / Listo."
+fi
 
 # ── Create feature branch from develop ───────────────────────
-BRANCH="feature/${TICKET_ID}-backend"
+BRANCH="feature/${TICKET_ID}-${OS_SIDE}"
 os_step "Setting up branch: $BRANCH"
 cd "$OS_REPO_ROOT"
 
@@ -57,7 +82,6 @@ DOC_STANDARDS="";    DOC_FILE="$OS_REPO_ROOT/ai-specs/specs/documentation-standa
 UPDATE_DOCS_TASK="";  UPDATE_DOCS_FILE="$OS_REPO_ROOT/ai-specs/.commands/update-docs.md"
                      [ -f "$UPDATE_DOCS_FILE" ] && UPDATE_DOCS_TASK=$(cat "$UPDATE_DOCS_FILE")
 
-PLAN_FILE="$OS_REPO_ROOT/ai-specs/changes/planes/${TICKET_ID}/${TICKET_ID}_backend.md"
 PLAN_SECTION=""
 if [ -f "$PLAN_FILE" ]; then
   os_success "Found existing plan: $PLAN_FILE"
@@ -105,6 +129,9 @@ $JIRA_DESCRIPTION
 
 ---
 $PLAN_SECTION
+
+---
+$SUBTASK_TRANSITION_SECTION
 
 ---
 ## Base Standards
