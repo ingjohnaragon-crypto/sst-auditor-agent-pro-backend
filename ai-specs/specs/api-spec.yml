@@ -463,6 +463,113 @@ paths:
         default:
           $ref: "#/components/responses/ErrorPorDefecto"
 
+  /api/v1/autoevaluaciones/{autoevaluacion_id}/reporte-evaluacion-inicial:
+    get:
+      summary: PDF de evaluación inicial Res. 0312
+      description: >
+        Genera bajo demanda el PDF con empresa, puntaje persistido, fases PHVA
+        y estándares con estado. No recalcula el motor. Requiere autoevaluación
+        finalizada.
+      tags: [Reportes]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: autoevaluacion_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Binario PDF; Content-Disposition attachment
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+        "401":
+          description: TOKEN_INVALIDO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "404":
+          description: AUTOEVALUACION_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "409":
+          description: AUTOEVALUACION_NO_FINALIZADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/empresas/{empresa_id}/reporte-ejecutivo:
+    get:
+      summary: PDF de reporte ejecutivo SST
+      description: >
+        PDF con datos de empresa, puntaje 0312 de la última autoevaluación
+        finalizada, conteos I–IV y tabla de peligros con ND/NE/NC/NP/NR/nivel
+        persistidos. No recalcula GTC 45.
+      tags: [Reportes]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: empresa_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Binario PDF; Content-Disposition attachment
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+        "401":
+          description: TOKEN_INVALIDO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "404":
+          description: EMPRESA_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/empresas/{empresa_id}/acta-copasst:
+    get:
+      summary: Plantilla PDF de acta COPASST
+      description: >
+        Plantilla con razón social, NIT, actividad económica, orden del día
+        y firmas en blanco. No inventa nombres de personas.
+      tags: [Reportes]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: empresa_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Binario PDF; Content-Disposition attachment
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+        "401":
+          description: TOKEN_INVALIDO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "404":
+          description: EMPRESA_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
   /api/v1/autoevaluaciones/{autoevaluacion_id}/plan-mejora:
     post:
       summary: Abre el plan de mejora de una autoevaluación finalizada

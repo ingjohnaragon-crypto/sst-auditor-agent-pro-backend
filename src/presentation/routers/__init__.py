@@ -53,6 +53,12 @@ from src.presentation.routers.planes_mejora_router import (
 from src.presentation.routers.planes_mejora_router import (
     router_por_autoevaluacion as planes_por_autoevaluacion_router,
 )
+from src.presentation.routers.reportes_router import (
+    router_autoevaluaciones as reportes_autoevaluaciones_router,
+)
+from src.presentation.routers.reportes_router import (
+    router_empresas as reportes_empresas_router,
+)
 from src.presentation.routers.resumen_ejecutivo_router import (
     router as resumen_ejecutivo_router,
 )
@@ -77,3 +83,5 @@ api_router.include_router(evidencias_por_calificacion_router, prefix=settings.ap
 api_router.include_router(evidencias_router, prefix=settings.api_prefix)
 api_router.include_router(descargas_evidencia_router, prefix=settings.api_prefix)
 api_router.include_router(matriz_riesgos_router, prefix=settings.api_prefix)
+api_router.include_router(reportes_autoevaluaciones_router, prefix=settings.api_prefix)
+api_router.include_router(reportes_empresas_router, prefix=settings.api_prefix)

@@ -15,6 +15,7 @@ dependencies = [
     "email-validator==2.3.0",
     "python-multipart==0.0.32",
     "boto3==1.42.1",
+    "reportlab==4.5.1",
 ]
 
 [tool.poetry]
@@ -71,5 +72,5 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+module = ["boto3", "boto3.*", "botocore", "botocore.*", "reportlab", "reportlab.*"]
 ignore_missing_imports = true
