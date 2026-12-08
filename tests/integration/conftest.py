@@ -25,6 +25,7 @@ from src.infrastructure.database.modelos import (  # noqa: F401 — registra tab
     EvaluacionRiesgoORM,
     EvidenciaORM,
     PeligroORM,
+    PeriodoIndicadorORM,
     ProcesoActividadORM,
     TipoDocumentoEstandarORM,
     TipoDocumentoSstORM,

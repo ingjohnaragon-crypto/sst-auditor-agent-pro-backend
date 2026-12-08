@@ -1,0 +1,220 @@
+# Ticket enriquecido: SP-247 — Indicadores de accidentalidad
+
+## Descripción original
+y  ya dejaron en dominio la frecuencia, la severidad, la proyección anual y la comparación contra la meta, sin endpoint a propósito. Esta épica los expone y les da pantalla. No reimplementa las fórmulas ni copia el catálogo 3.3.x del mockup como cálculo: ese catálogo solo nombra los ítems de la Resolución 0312.
+
+## Descripción mejorada
+
+La épica expone y persiste los indicadores de accidentalidad que ya viven en dominio (`calcular_tasa_frecuencia`, `calcular_tasa_severidad`, `proyectar_valor_anual`, `comparar_meta_anual` en `src/domain/services/calculos_estadisticos_sst.py`). El factor de normalización sigue siendo `240000`. El redondeo sigue a dos decimales. Horas en cero, períodos inválidos y sentido de meta desconocido siguen levantando `ValorEstadisticoInvalidoError` (`VALOR_ESTADISTICO_INVALIDO`, HTTP 422).
+
+El backend ofrece:
+
+- Un cálculo bajo demanda que delega en esas funciones y no guarda nada.
+- La persistencia de un período por empresa: entradas + resultados calculados al guardar.
+- El histórico de esa empresa en orden cronológico.
+
+Angular captura el período, muestra frecuencia, severidad, proyección y si la meta se cumple, y pinta el histórico. El cliente no recalcula tasas. Distingue meta `MINIMIZAR` (cumplida si el proyectado es menor o igual a la meta) y `MAXIMIZAR` (cumplida si es mayor o igual).
+
+El catálogo 3.3.x del mockup solo nombra ítems de la Resolución 0312. No se usa como motor de cálculo ni se copia al cliente.
+
+Fuera de alcance: reimplementar fórmulas, política por modelo de lenguaje, multa ilustrativa, y recálculo 0312 o GTC 45.
+
+## Criterios de aceptación
+- [ ] `POST .../indicadores/calcular` delega en las funciones de dominio existentes y responde frecuencia, severidad, proyección anual y comparación de meta.
+- [ ] Horas trabajadas en cero (u otro valor de dominio inválido) responde 422 `VALOR_ESTADISTICO_INVALIDO` con el mensaje de dominio.
+- [ ] Los decimales de respuesta tienen como máximo dos cifras.
+- [ ] Guardar un período persiste entradas y resultados; un segundo guardado del mismo período y empresa responde 409.
+- [ ] `GET` del histórico devuelve los períodos de la empresa en orden cronológico ascendente.
+- [ ] La pantalla muestra los valores del API y distingue meta de minimizar y de maximizar, sin recalcular en el cliente.
+- [ ] Las fórmulas no se reescriben ni se duplican en las pruebas HTTP; siguen cubiertas por `tests/unit/domain/services/test_calculos_estadisticos_sst.py`.
+
+## Campos y endpoints
+
+Prefijo: `/api/v1`. Bearer. Escritura: `ADMINISTRADOR` y `AUDITOR_SST`. Lectura: también `CONSULTA`.
+
+Cálculo sin persistir:
+
+- `POST /empresas/{empresa_id}/indicadores/calcular`
+- 200 cuerpo de resultado; 404 empresa; 422 dominio o validación.
+
+Persistir período:
+
+- `POST /empresas/{empresa_id}/indicadores`
+- 201 período guardado; 404 empresa; 409 período duplicado (`PERIODO_INDICADOR_DUPLICADO`); 422 dominio.
+
+Histórico:
+
+- `GET /empresas/{empresa_id}/indicadores`
+- 200 lista ordenada por `anio` y luego `mes` ascendente; 404 empresa.
+
+Entrada (cálculo y guardado; el guardado exige `anio` y `mes`):
+
+- `anio` entero (guardado)
+- `mes` entero 1–12 (guardado)
+- `numero_accidentes` entero ≥ 0
+- `dias_incapacidad` entero ≥ 0
+- `dias_cargados` entero ≥ 0
+- `horas_trabajadas` decimal > 0
+- `periodos_transcurridos` entero > 0 y ≤ `periodos_totales`
+- `periodos_totales` entero > 0, default 12
+- `meta_frecuencia` decimal ≥ 0
+- `sentido_frecuencia` `MINIMIZAR` | `MAXIMIZAR`
+- `meta_severidad` decimal ≥ 0
+- `sentido_severidad` `MINIMIZAR` | `MAXIMIZAR`
+
+Salida (y columnas persistidas del resultado):
+
+- `tasa_frecuencia`, `tasa_severidad` (dos decimales)
+- `frecuencia_proyectada`, `severidad_proyectada`
+- Por cada tasa: `meta`, `sentido`, `cumplida`, `desviacion_absoluta`, `desviacion_porcentual` (nula si la meta es 0)
+- En el guardado, además: `id`, `empresa_id`, `anio`, `mes`, fechas
+
+Unicidad: `(empresa_id, anio, mes)`.
+
+## Archivos a crear o modificar
+- `src/domain/exceptions/indicadores_sst.py` — Domain — Create (`PeriodoIndicadorDuplicadoError`, 409)
+- `src/domain/models/periodo_indicador.py` — Domain — Create
+- `src/application/dto/solicitud_indicadores.py` — Application — Create
+- `src/application/dto/respuesta_indicadores.py` — Application — Create
+- `src/application/services/servicio_indicadores_sst.py` — Application — Create (orquesta dominio; no reimplementa fórmulas)
+- `src/infrastructure/database/modelos/periodo_indicador_orm.py` — Infrastructure — Create
+- `alembic/versions/*_crear_tabla_periodos_indicador.py` — Infrastructure — Create
+- `src/infrastructure/repositories/repositorio_periodos_indicador_sqlalchemy.py` — Infrastructure — Create
+- `src/presentation/routers/indicadores_router.py` — Presentation — Create
+- `src/presentation/routers/__init__.py` — Presentation — Modify
+- `ai-specs/specs/api-spec.yml` — Docs — Modify
+- `ai-specs/specs/data-model.md` — Docs — Modify
+- Frontend (SP-275): feature `indicadores` con página, servicio HTTP y specs — Create
+
+## Casos de prueba unitarios
+- Cálculo feliz: accidentes, días y horas válidos devuelven las tasas y la meta vía el servicio de aplicación (mock del dominio o aserción de delegación, sin reescribir la fórmula).
+- Horas en cero → `ValorEstadisticoInvalidoError` / 422.
+- `periodos_transcurridos` mayor que `periodos_totales` → 422.
+- Empresa inexistente → 404.
+- Guardar el mismo `(empresa_id, anio, mes)` dos veces → 409.
+- Listar histórico desordenado en base y recibir orden cronológico.
+- Rol `CONSULTA` no puede hacer POST (403) y sí puede hacer GET.
+
+## Requisitos no funcionales
+- No aceptar tasas calculadas desde el cliente: el servicio las calcula al guardar.
+- Autenticación Bearer existente; sin secretos en logs.
+- Decimales como `Decimal` en dominio y string/número estable en JSON (mismo criterio que puntajes 0312).
+- Índice único `(empresa_id, anio, mes)`.
+
+## Puntos de historia
+<!-- STORY_POINTS:13 -->
+**13** — API de cálculo, persistencia de períodos, pantalla Angular e integración HTTP. Las fórmulas ya existen.
+<!-- /STORY_POINTS -->
+
+## Subtareas
+
+<!-- SUBTASK:SP-273 -->
+### Subtarea: SP-273 — Exponer API de cálculo de indicadores SST
+
+#### Descripción original
+Historia base: . Endpoint que recibe accidentes, días, horas trabajadas, períodos y meta, y responde con frecuencia, severidad, proyección y si la meta se cumple. Delega en las funciones de dominio existentes. Criterios: horas en cero responden el error de dominio ya definido; el redondeo sigue siendo a dos decimales.
+
+#### Descripción mejorada
+`POST /api/v1/empresas/{empresa_id}/indicadores/calcular` valida que la empresa exista y llama, sin persistir:
+
+- `calcular_tasa_frecuencia(numero_accidentes, horas_trabajadas)`
+- `calcular_tasa_severidad(dias_incapacidad, dias_cargados, horas_trabajadas)`
+- `proyectar_valor_anual` sobre cada tasa con `periodos_transcurridos` y `periodos_totales` (default 12)
+- `comparar_meta_anual` con `meta_frecuencia` / `sentido_frecuencia` y `meta_severidad` / `sentido_severidad`
+
+`SentidoMeta` solo acepta `MINIMIZAR` y `MAXIMIZAR`. El factor no se recibe del cliente: queda `FACTOR_NORMALIZACION_SST` (240000). Horas ≤ 0, enteros negativos o períodos incoherentes propagan `ValorEstadisticoInvalidoError` (422, código `VALOR_ESTADISTICO_INVALIDO`).
+
+#### Criterios de aceptación
+- [ ] La respuesta incluye `tasa_frecuencia`, `tasa_severidad`, ambas proyecciones y el bloque de meta (`cumplida`, desviaciones, sentido).
+- [ ] Horas trabajadas en cero responde 422 con el mensaje de dominio de `horas_trabajadas`.
+- [ ] Ningún valor numérico de resultado tiene más de dos decimales.
+- [ ] El endpoint no inserta filas.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — DTO, servicio de aplicación y router de cálculo sobre dominio ya probado.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-273 -->
+
+<!-- SUBTASK:SP-274 -->
+### Subtarea: SP-274 — Persistir períodos de indicadores por empresa
+
+#### Descripción original
+Historia base:  y . Guardar por empresa y período los datos de entrada y el resultado calculado al guardar. Criterios: un período no se duplica para la misma empresa; consultar el histórico devuelve los períodos en orden cronológico.
+
+#### Descripción mejorada
+Tabla `periodos_indicador` (UUID, `empresa_id` FK, `anio`, `mes` 1–12, entradas y resultados del cálculo, `fecha_creacion` / `fecha_actualizacion`). Único `(empresa_id, anio, mes)`.
+
+- `POST /api/v1/empresas/{empresa_id}/indicadores` calcula con el mismo servicio de SP-273 y persiste entradas + resultados. Duplicado → `PeriodoIndicadorDuplicadoError` 409 `PERIODO_INDICADOR_DUPLICADO`.
+- `GET /api/v1/empresas/{empresa_id}/indicadores` lista los períodos de esa empresa ordenados por `anio`, `mes` ascendente.
+
+No se aceptan tasas enviadas por el cliente.
+
+#### Criterios de aceptación
+- [ ] El registro guardado contiene entradas y tasas/proyecciones/metas calculadas en servidor.
+- [ ] Repetir `anio`+`mes` de la misma empresa responde 409.
+- [ ] El GET devuelve orden cronológico aunque la inserción no lo fuera.
+- [ ] Empresa inexistente responde 404.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — Modelo, migración Alembic, repositorio y dos rutas.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-274 -->
+
+<!-- SUBTASK:SP-275 -->
+### Subtarea: SP-275 — Crear pantalla de indicadores y metas
+
+#### Descripción original
+Historia base: . Formulario de captura del período y vista del resultado contra la meta, con el histórico de la empresa. Criterios: el cliente no recalcula la tasa; muestra el valor que devuelve el API y distingue meta de minimizar y meta de maximizar.
+
+#### Descripción mejorada
+En `sst-auditor-agent-pro-frontend`, página standalone OnPush (sin `input()`/`output()` de signals) bajo una ruta de indicadores.
+
+- Selector de empresa (mismo patrón que documentos/dashboard).
+- Formulario tipado: año, mes, accidentes, días de incapacidad, días cargados, horas, períodos, metas y sentido (`MINIMIZAR` / `MAXIMIZAR`) por frecuencia y severidad.
+- Acción «Calcular» llama a `POST .../calcular` y pinta la respuesta.
+- Acción «Guardar período» llama a `POST .../indicadores` y refresca el histórico.
+- El histórico sale de `GET .../indicadores`.
+- Textos de UI: minimizar = cumplir si el proyectado no supera la meta; maximizar = cumplir si el proyectado alcanza o supera la meta.
+- 401/403/409/422 → `app-alerta` con `mensaje` del API. El cliente no aplica la fórmula ni el factor 240000.
+
+#### Criterios de aceptación
+- [ ] La vista muestra `tasa_frecuencia` y `tasa_severidad` tal como llegan del API.
+- [ ] Se distingue visualmente meta `MINIMIZAR` y `MAXIMIZAR` y el flag `cumplida`.
+- [ ] Guardar un período duplicado muestra el mensaje 409 sin crear otra fila en la UI.
+- [ ] Sin empresa seleccionada no se llama al API.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — Página, servicio HTTP y specs de cálculo, guardado y error.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-275 -->
+
+<!-- SUBTASK:SP-276 -->
+### Subtarea: SP-276 — Probar el API de indicadores
+
+#### Descripción original
+Historia base:  y . Pruebas HTTP del contrato y de la persistencia. Las fórmulas siguen cubiertas por las pruebas de dominio de  y no se duplican.
+
+#### Descripción mejorada
+Pruebas de integración HTTP (cliente de pruebas + base de pruebas) sobre los tres endpoints:
+
+- 200 de cálculo con un caso conocido ya cubierto en dominio (comparar contra el resultado de las funciones, no reimplementar la cuenta en el test).
+- 422 cuando `horas_trabajadas` es 0.
+- 201 al guardar y 409 al repetir el período.
+- GET en orden cronológico.
+- 401 sin token y 403 si `CONSULTA` hace POST.
+
+No añadir casos nuevos de la fórmula en esta subtarea: permanecen en `tests/unit/domain/services/test_calculos_estadisticos_sst.py`.
+
+#### Criterios de aceptación
+- [ ] Hay prueba HTTP de cálculo, de 422 por horas en cero, de 409 por período duplicado y de orden del histórico.
+- [ ] Ningún test de esta subtarea reescribe `numero_accidentes * 240000 / horas`.
+- [ ] `pytest` queda en verde con el umbral de cobertura del repo.
+
+#### Puntos de historia
+<!-- STORY_POINTS:3 -->
+**3** — Integración HTTP del contrato y de la persistencia.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-276 -->
