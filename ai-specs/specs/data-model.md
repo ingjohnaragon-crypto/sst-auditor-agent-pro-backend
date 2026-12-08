@@ -440,11 +440,49 @@ El archivo solo se lee si `ALMACENAMIENTO_LOCAL_RAIZ` contiene la ruta resuelta.
 | `resultado` | `VARCHAR(32)` | NOT NULL: `AUTORIZADO`, `ARCHIVO_NO_DISPONIBLE`, `DENEGADO` |
 | `fecha` | `TIMESTAMPTZ` | NOT NULL |
 
+#### `periodos_indicador` — SP-247
+
+Un mes de accidentalidad por empresa. Las tasas, la proyección y la comparación
+con la meta las calcula el servidor con el dominio existente; el cliente no las envía.
+Unicidad `(empresa_id, anio, mes)`.
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `id` | `UUID` | PK |
+| `empresa_id` | `UUID` | NOT NULL, FK → `empresas.id` ON DELETE CASCADE, índice |
+| `anio` | `INTEGER` | NOT NULL |
+| `mes` | `INTEGER` | NOT NULL, 1–12 |
+| `numero_accidentes` | `INTEGER` | NOT NULL, ≥ 0 |
+| `dias_incapacidad` | `INTEGER` | NOT NULL, ≥ 0 |
+| `dias_cargados` | `INTEGER` | NOT NULL, ≥ 0 |
+| `horas_trabajadas` | `NUMERIC(14,2)` | NOT NULL, > 0 |
+| `periodos_transcurridos` | `INTEGER` | NOT NULL, > 0 y ≤ `periodos_totales` |
+| `periodos_totales` | `INTEGER` | NOT NULL, default de cálculo 12 |
+| `tasa_frecuencia` | `NUMERIC(14,2)` | NOT NULL, calculada |
+| `tasa_severidad` | `NUMERIC(14,2)` | NOT NULL, calculada |
+| `frecuencia_proyectada` | `NUMERIC(14,2)` | NOT NULL |
+| `severidad_proyectada` | `NUMERIC(14,2)` | NOT NULL |
+| `meta_frecuencia` | `NUMERIC(14,2)` | NOT NULL |
+| `sentido_frecuencia` | `VARCHAR(20)` | NOT NULL: `MINIMIZAR`, `MAXIMIZAR` |
+| `frecuencia_cumplida` | `BOOLEAN` | NOT NULL |
+| `desviacion_absoluta_frecuencia` | `NUMERIC(14,2)` | NOT NULL |
+| `desviacion_porcentual_frecuencia` | `NUMERIC(14,2)` | NULL si la meta es 0 |
+| `meta_severidad` | `NUMERIC(14,2)` | NOT NULL |
+| `sentido_severidad` | `VARCHAR(20)` | NOT NULL: `MINIMIZAR`, `MAXIMIZAR` |
+| `severidad_cumplida` | `BOOLEAN` | NOT NULL |
+| `desviacion_absoluta_severidad` | `NUMERIC(14,2)` | NOT NULL |
+| `desviacion_porcentual_severidad` | `NUMERIC(14,2)` | NULL si la meta es 0 |
+| `fecha_creacion` | `TIMESTAMPTZ` | NOT NULL |
+| `fecha_actualizacion` | `TIMESTAMPTZ` | NOT NULL |
+
+`UNIQUE (empresa_id, anio, mes)` — `uq_periodos_indicador_empresa_periodo`.
+
 ### Relaciones (cardinalidad)
 
 | Relación | Cardinalidad |
 |---|---|
 | `empresas` → `autoevaluaciones` | 1—N |
+| `empresas` → `periodos_indicador` | 1—N (SP-247, único por año y mes) |
 | `empresas` → `archivos_documentales` | 1—N |
 | `empresas` → `documentos_empresa` | 1—N (SP-245) |
 | `tipos_documento_sst` → `documentos_empresa` | 1—N |

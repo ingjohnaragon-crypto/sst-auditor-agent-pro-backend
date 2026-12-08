@@ -17,6 +17,7 @@ from src.infrastructure.database.modelos.evaluacion_riesgo_orm import Evaluacion
 from src.infrastructure.database.modelos.evidencia_orm import EvidenciaORM
 from src.infrastructure.database.modelos.mes_actividad_orm import MesActividadORM
 from src.infrastructure.database.modelos.peligro_orm import PeligroORM
+from src.infrastructure.database.modelos.periodo_indicador_orm import PeriodoIndicadorORM
 from src.infrastructure.database.modelos.plan_mejoramiento_orm import PlanMejoramientoORM
 from src.infrastructure.database.modelos.proceso_actividad_orm import ProcesoActividadORM
 from src.infrastructure.database.modelos.tipo_documento_estandar_orm import (
@@ -41,6 +42,7 @@ __all__ = [
     "EvidenciaORM",
     "MesActividadORM",
     "PeligroORM",
+    "PeriodoIndicadorORM",
     "PlanMejoramientoORM",
     "ProcesoActividadORM",
     "TipoDocumentoEstandarORM",

@@ -212,6 +212,126 @@ paths:
         default:
           $ref: "#/components/responses/ErrorPorDefecto"
 
+  /api/v1/empresas/{empresa_id}/indicadores/calcular:
+    post:
+      summary: Calcula indicadores de accidentalidad sin persistir
+      tags: [Indicadores SST]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: empresa_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCalcularIndicadores"
+      responses:
+        "200":
+          description: Tasas, proyección y comparación con la meta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaIndicadores"
+        "403":
+          description: ACCESO_DENEGADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "404":
+          description: EMPRESA_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "422":
+          description: ERROR_VALIDACION o VALOR_ESTADISTICO_INVALIDO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/empresas/{empresa_id}/indicadores:
+    post:
+      summary: Guarda un período con el resultado calculado en el servidor
+      tags: [Indicadores SST]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: empresa_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudGuardarPeriodoIndicador"
+      responses:
+        "201":
+          description: Período persistido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaPeriodoIndicador"
+        "403":
+          description: ACCESO_DENEGADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "404":
+          description: EMPRESA_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "409":
+          description: PERIODO_INDICADOR_DUPLICADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "422":
+          description: ERROR_VALIDACION o VALOR_ESTADISTICO_INVALIDO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+    get:
+      summary: Lista los períodos de la empresa en orden cronológico
+      tags: [Indicadores SST]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: empresa_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Histórico por año y mes ascendentes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaPeriodoIndicador"
+        "404":
+          description: EMPRESA_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
   /api/v1/empresas/{empresa_id}/resumen-ejecutivo:
     get:
       summary: Resumen ejecutivo de una empresa
@@ -2423,6 +2543,94 @@ components:
           type: string
           nullable: true
           description: Vacío hasta que el auditor lo complete.
+    SolicitudCalcularIndicadores:
+      type: object
+      required:
+        - numero_accidentes
+        - dias_incapacidad
+        - dias_cargados
+        - horas_trabajadas
+        - periodos_transcurridos
+        - meta_frecuencia
+        - sentido_frecuencia
+        - meta_severidad
+        - sentido_severidad
+      properties:
+        numero_accidentes: {type: integer, minimum: 0}
+        dias_incapacidad: {type: integer, minimum: 0}
+        dias_cargados: {type: integer, minimum: 0}
+        horas_trabajadas: {type: string, description: Decimal mayor que cero}
+        periodos_transcurridos: {type: integer, minimum: 1}
+        periodos_totales: {type: integer, minimum: 1, default: 12}
+        meta_frecuencia: {type: string}
+        sentido_frecuencia: {type: string, enum: [MINIMIZAR, MAXIMIZAR]}
+        meta_severidad: {type: string}
+        sentido_severidad: {type: string, enum: [MINIMIZAR, MAXIMIZAR]}
+    SolicitudGuardarPeriodoIndicador:
+      allOf:
+        - $ref: "#/components/schemas/SolicitudCalcularIndicadores"
+        - type: object
+          required: [anio, mes]
+          properties:
+            anio: {type: integer, minimum: 1900}
+            mes: {type: integer, minimum: 1, maximum: 12}
+    ComparacionMeta:
+      type: object
+      required: [meta, sentido, cumplida, desviacion_absoluta]
+      properties:
+        meta: {type: string}
+        sentido: {type: string, enum: [MINIMIZAR, MAXIMIZAR]}
+        cumplida: {type: boolean}
+        desviacion_absoluta: {type: string}
+        desviacion_porcentual: {type: string, nullable: true}
+    RespuestaIndicadores:
+      type: object
+      required:
+        - tasa_frecuencia
+        - tasa_severidad
+        - frecuencia_proyectada
+        - severidad_proyectada
+        - frecuencia
+        - severidad
+      properties:
+        tasa_frecuencia: {type: string}
+        tasa_severidad: {type: string}
+        frecuencia_proyectada: {type: string}
+        severidad_proyectada: {type: string}
+        frecuencia:
+          $ref: "#/components/schemas/ComparacionMeta"
+        severidad:
+          $ref: "#/components/schemas/ComparacionMeta"
+    RespuestaPeriodoIndicador:
+      allOf:
+        - $ref: "#/components/schemas/RespuestaIndicadores"
+        - type: object
+          required:
+            - id
+            - empresa_id
+            - anio
+            - mes
+            - numero_accidentes
+            - dias_incapacidad
+            - dias_cargados
+            - horas_trabajadas
+            - periodos_transcurridos
+            - periodos_totales
+            - fecha_creacion
+            - fecha_actualizacion
+          properties:
+            id: {type: string, format: uuid}
+            empresa_id: {type: string, format: uuid}
+            anio: {type: integer}
+            mes: {type: integer}
+            numero_accidentes: {type: integer}
+            dias_incapacidad: {type: integer}
+            dias_cargados: {type: integer}
+            horas_trabajadas: {type: string}
+            periodos_transcurridos: {type: integer}
+            periodos_totales: {type: integer}
+            fecha_creacion: {type: string, format: date-time}
+            fecha_actualizacion: {type: string, format: date-time}
     RespuestaError:
       type: object
       description: >

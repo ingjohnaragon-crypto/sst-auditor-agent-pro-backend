@@ -43,6 +43,7 @@ from src.presentation.routers.evidencias_router import (
     router_por_calificacion as evidencias_por_calificacion_router,
 )
 from src.presentation.routers.health_router import router as health_router
+from src.presentation.routers.indicadores_router import router as indicadores_router
 from src.presentation.routers.matriz_riesgos_router import (
     router as matriz_riesgos_router,
 )
@@ -70,6 +71,7 @@ api_router.include_router(health_router)
 api_router.include_router(ping_router, prefix=settings.api_prefix)
 api_router.include_router(auth_router, prefix=settings.api_prefix)
 api_router.include_router(empresas_router, prefix=settings.api_prefix)
+api_router.include_router(indicadores_router, prefix=settings.api_prefix)
 api_router.include_router(archivos_documentales_router, prefix=settings.api_prefix)
 api_router.include_router(catalogo_documentos_router, prefix=settings.api_prefix)
 api_router.include_router(documentos_empresa_router, prefix=settings.api_prefix)
