@@ -21,6 +21,9 @@ from src.presentation.routers.acciones_mejora_router import (
 from src.presentation.routers.archivos_documentales_router import (
     router as archivos_documentales_router,
 )
+from src.presentation.routers.asistencia_riesgo_router import (
+    router as asistencia_riesgo_router,
+)
 from src.presentation.routers.auth_router import router as auth_router
 from src.presentation.routers.autoevaluaciones_router import (
     router as autoevaluaciones_router,
@@ -85,5 +88,6 @@ api_router.include_router(evidencias_por_calificacion_router, prefix=settings.ap
 api_router.include_router(evidencias_router, prefix=settings.api_prefix)
 api_router.include_router(descargas_evidencia_router, prefix=settings.api_prefix)
 api_router.include_router(matriz_riesgos_router, prefix=settings.api_prefix)
+api_router.include_router(asistencia_riesgo_router, prefix=settings.api_prefix)
 api_router.include_router(reportes_autoevaluaciones_router, prefix=settings.api_prefix)
 api_router.include_router(reportes_empresas_router, prefix=settings.api_prefix)

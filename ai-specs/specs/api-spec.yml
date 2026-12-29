@@ -1398,6 +1398,82 @@ paths:
         default:
           $ref: "#/components/responses/ErrorPorDefecto"
 
+  /api/v1/peligros/{peligro_id}/sugerencias/valoracion:
+    post:
+      summary: Sugiere ND, NE y NC sin persistir la evaluación
+      tags: [Asistencia para valoración del riesgo]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: peligro_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Sugerencia pendiente de confirmación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaSugerenciaValoracion"
+        "401":
+          description: TOKEN_INVALIDO
+        "403":
+          description: ACCESO_DENEGADO
+        "404":
+          description: PELIGRO_NO_ENCONTRADO
+        "422":
+          description: SUGERENCIA_INVALIDA
+        "503":
+          description: PROVEEDOR_MODELO_NO_DISPONIBLE
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/evaluaciones-riesgo/{evaluacion_id}/sugerencias/controles:
+    post:
+      summary: Sugiere controles y cita sin persistirlos
+      tags: [Asistencia para valoración del riesgo]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: evaluacion_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Sugerencia pendiente de confirmación
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaSugerenciaControles"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/empresas/{empresa_id}/consultas-normativas:
+    post:
+      summary: Consulta normativa de apoyo; no escribe matriz ni diagnóstico
+      tags: [Asistencia para valoración del riesgo]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: empresa_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudConsultaNormativa"
+      responses:
+        "200":
+          description: Respuesta de apoyo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaConsultaNormativa"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
   /api/v1/calificaciones-estandar/{calificacion_id}/archivo:
     post:
       summary: Sube el binario de soporte de una calificación
@@ -2631,6 +2707,54 @@ components:
             periodos_totales: {type: integer}
             fecha_creacion: {type: string, format: date-time}
             fecha_actualizacion: {type: string, format: date-time}
+    RespuestaSugerenciaValoracion:
+      type: object
+      required:
+        - nivel_deficiencia
+        - nivel_exposicion
+        - nivel_consecuencia
+        - justificacion
+        - requiere_confirmacion
+      properties:
+        nivel_deficiencia: {type: integer, enum: [10, 6, 2, 0]}
+        nivel_exposicion: {type: integer, enum: [4, 3, 2, 1]}
+        nivel_consecuencia: {type: integer, enum: [100, 60, 25, 10]}
+        justificacion: {type: string}
+        requiere_confirmacion: {type: boolean, enum: [true]}
+    RespuestaSugerenciaControles:
+      type: object
+      required: [controles, cita, requiere_confirmacion]
+      properties:
+        controles:
+          type: array
+          items:
+            type: object
+            required: [tipo, descripcion]
+            properties:
+              tipo:
+                type: string
+                enum: [ELIMINACION, SUSTITUCION, INGENIERIA, ADMINISTRATIVO, EPP]
+              descripcion: {type: string}
+        cita:
+          type: object
+          required: [norma, articulo, texto]
+          properties:
+            norma: {type: string}
+            articulo: {type: string}
+            texto: {type: string}
+        requiere_confirmacion: {type: boolean, enum: [true]}
+    SolicitudConsultaNormativa:
+      type: object
+      additionalProperties: false
+      required: [pregunta]
+      properties:
+        pregunta: {type: string, minLength: 1}
+    RespuestaConsultaNormativa:
+      type: object
+      required: [respuesta, aviso]
+      properties:
+        respuesta: {type: string}
+        aviso: {type: string}
     RespuestaError:
       type: object
       description: >

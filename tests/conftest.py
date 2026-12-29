@@ -21,5 +21,14 @@ _VARIABLES_R2 = (
 for _clave_r2 in _VARIABLES_R2:
     os.environ[_clave_r2] = ""
 
+_VARIABLES_MODELO = (
+    "MODELO_API_KEY",
+    "MODELO_BASE_URL",
+    "MODELO_NOMBRE",
+)
+
+for _clave_modelo in _VARIABLES_MODELO:
+    os.environ[_clave_modelo] = ""
+
 os.environ.setdefault("JWT_SECRETO", "secreto-exclusivo-de-pruebas-con-mas-de-32-caracteres")
 os.environ.setdefault("URL_BASE_DATOS", "sqlite+aiosqlite:///:memory:")

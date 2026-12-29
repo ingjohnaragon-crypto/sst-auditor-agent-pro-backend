@@ -146,3 +146,22 @@ def test_should_no_activar_r2_en_suite_offline() -> None:
         assert get_settings().r2_configurado is False
     finally:
         get_settings.cache_clear()
+
+
+def test_should_no_activar_modelo_en_suite_offline() -> None:
+    """SP-248: conftest anula MODELO_* para que pytest no llame al proveedor."""
+    get_settings.cache_clear()
+    try:
+        assert get_settings().modelo_configurado is False
+    finally:
+        get_settings.cache_clear()
+
+
+def test_should_marcar_modelo_configurado_cuando_hay_tres_variables() -> None:
+    settings = Settings(
+        _env_file=None,
+        modelo_api_key="clave",
+        modelo_base_url="https://modelo.example/v1",
+        modelo_nombre="demo",
+    )
+    assert settings.modelo_configurado is True

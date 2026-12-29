@@ -477,12 +477,45 @@ Unicidad `(empresa_id, anio, mes)`.
 
 `UNIQUE (empresa_id, anio, mes)` — `uq_periodos_indicador_empresa_periodo`.
 
+#### `solicitudes_sugerencia` — SP-248
+
+Auditoría de quién pidió una sugerencia de valoración o de controles. No guarda
+la clave del modelo, el prompt ni el cuerpo crudo del proveedor.
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `id` | `UUID` | PK |
+| `usuario_id` | `UUID` | NOT NULL, FK → `usuarios.id`, índice |
+| `empresa_id` | `UUID` | NOT NULL, FK → `empresas.id` ON DELETE CASCADE, índice |
+| `peligro_id` | `UUID` | NULL, FK → `peligros.id` ON DELETE SET NULL |
+| `evaluacion_id` | `UUID` | NULL, FK → `evaluaciones_riesgo.id` ON DELETE SET NULL |
+| `tipo` | `VARCHAR(20)` | NOT NULL: `VALORACION`, `CONTROLES` |
+| `fecha_creacion` | `TIMESTAMPTZ` | NOT NULL |
+
+#### `consultas_normativas` — SP-248
+
+Conversación de consulta normativa asociada al usuario y a la empresa. No
+escribe matriz ni diagnóstico.
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `id` | `UUID` | PK |
+| `usuario_id` | `UUID` | NOT NULL, FK → `usuarios.id`, índice |
+| `empresa_id` | `UUID` | NOT NULL, FK → `empresas.id` ON DELETE CASCADE, índice |
+| `pregunta` | `TEXT` | NOT NULL |
+| `respuesta` | `TEXT` | NOT NULL |
+| `fecha_creacion` | `TIMESTAMPTZ` | NOT NULL |
+
 ### Relaciones (cardinalidad)
 
 | Relación | Cardinalidad |
 |---|---|
 | `empresas` → `autoevaluaciones` | 1—N |
 | `empresas` → `periodos_indicador` | 1—N (SP-247, único por año y mes) |
+| `empresas` → `solicitudes_sugerencia` | 1—N (SP-248) |
+| `empresas` → `consultas_normativas` | 1—N (SP-248) |
+| `usuarios` → `solicitudes_sugerencia` | 1—N (SP-248) |
+| `usuarios` → `consultas_normativas` | 1—N (SP-248) |
 | `empresas` → `archivos_documentales` | 1—N |
 | `empresas` → `documentos_empresa` | 1—N (SP-245) |
 | `tipos_documento_sst` → `documentos_empresa` | 1—N |
