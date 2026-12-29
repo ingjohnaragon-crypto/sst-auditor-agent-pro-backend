@@ -9,6 +9,7 @@ from src.infrastructure.database.modelos.calificacion_estandar_orm import (
     CalificacionEstandarORM,
 )
 from src.infrastructure.database.modelos.catalogo_referencia_orm import CatalogoReferenciaORM
+from src.infrastructure.database.modelos.consulta_normativa_orm import ConsultaNormativaORM
 from src.infrastructure.database.modelos.control_riesgo_orm import ControlRiesgoORM
 from src.infrastructure.database.modelos.documento_empresa_orm import DocumentoEmpresaORM
 from src.infrastructure.database.modelos.empresa_orm import EmpresaORM
@@ -20,6 +21,7 @@ from src.infrastructure.database.modelos.peligro_orm import PeligroORM
 from src.infrastructure.database.modelos.periodo_indicador_orm import PeriodoIndicadorORM
 from src.infrastructure.database.modelos.plan_mejoramiento_orm import PlanMejoramientoORM
 from src.infrastructure.database.modelos.proceso_actividad_orm import ProcesoActividadORM
+from src.infrastructure.database.modelos.solicitud_sugerencia_orm import SolicitudSugerenciaORM
 from src.infrastructure.database.modelos.tipo_documento_estandar_orm import (
     TipoDocumentoEstandarORM,
 )
@@ -34,6 +36,7 @@ __all__ = [
     "AutoevaluacionORM",
     "CalificacionEstandarORM",
     "CatalogoReferenciaORM",
+    "ConsultaNormativaORM",
     "ControlRiesgoORM",
     "DocumentoEmpresaORM",
     "EmpresaORM",
@@ -45,6 +48,7 @@ __all__ = [
     "PeriodoIndicadorORM",
     "PlanMejoramientoORM",
     "ProcesoActividadORM",
+    "SolicitudSugerenciaORM",
     "TipoDocumentoEstandarORM",
     "TipoDocumentoSstORM",
     "UsuarioORM",

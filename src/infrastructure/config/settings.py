@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     r2_bucket: str | None = None
     r2_endpoint: str | None = None
 
+    # Proveedor del modelo — opcionales; si falta alguna, las sugerencias responden 503.
+    modelo_api_key: str | None = None
+    modelo_base_url: str | None = None
+    modelo_nombre: str | None = None
+
     @property
     def r2_configurado(self) -> bool:
         """True solo si las cinco variables R2 tienen texto no vacío."""
@@ -61,6 +66,18 @@ class Settings(BaseSettings):
                 self.r2_secret_access_key,
                 self.r2_bucket,
                 self.r2_endpoint,
+            )
+        )
+
+    @property
+    def modelo_configurado(self) -> bool:
+        """True solo si clave, URL y nombre del modelo tienen texto no vacío."""
+        return all(
+            valor is not None and valor.strip()
+            for valor in (
+                self.modelo_api_key,
+                self.modelo_base_url,
+                self.modelo_nombre,
             )
         )
 
@@ -108,6 +125,9 @@ class Settings(BaseSettings):
         "r2_secret_access_key",
         "r2_bucket",
         "r2_endpoint",
+        "modelo_api_key",
+        "modelo_base_url",
+        "modelo_nombre",
     )
     @classmethod
     def vacio_es_ausente(cls, valor: str | None) -> str | None:
