@@ -57,7 +57,22 @@ def test_should_mapear_usuario_a_respuesta_sin_hash() -> None:
     assert respuesta.nombre_completo == "Ana Auditora"
     assert respuesta.correo == "ana@empresa.com"
     assert respuesta.rol == "ADMINISTRADOR"
+    assert respuesta.perfiles == []
+    assert respuesta.permisos == []
     assert "hash" not in respuesta.model_dump_json()
+
+
+def test_should_mapear_rol_nulo_when_usuario_sin_rol_heredado() -> None:
+    usuario = Usuario.crear(
+        nombre_completo="Nuevo Usuario",
+        correo="nuevo@empresa.com",
+        hash_contrasena="$2b$12$hash",
+    )
+    usuario.id = uuid4()
+
+    respuesta = MapperUsuario.a_respuesta(usuario)
+
+    assert respuesta.rol is None
 
 
 def test_should_lanzar_token_invalido_when_mapear_usuario_sin_id() -> None:

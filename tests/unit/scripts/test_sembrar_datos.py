@@ -46,6 +46,10 @@ async def test_should_llamar_seeds_en_orden_when_sembrar_datos(
         orden.append("tipos")
         return 1, 0
 
+    async def mock_accesos(sesion: object, **_: object) -> tuple[int, int]:
+        orden.append("accesos")
+        return 11, 31
+
     sesion = AsyncMock()
     sesion.commit = AsyncMock()
     fabrica = MagicMock()
@@ -66,8 +70,12 @@ async def test_should_llamar_seeds_en_orden_when_sembrar_datos(
             "scripts.sembrar_datos.sembrar_tipos_documento_sst",
             side_effect=mock_tipos,
         ),
+        patch(
+            "scripts.sembrar_datos.sembrar_perfiles_accesos",
+            side_effect=mock_accesos,
+        ),
     ):
         await sembrar_datos()
 
-    assert orden == ["estandares", "catalogos", "tipos"]
+    assert orden == ["estandares", "catalogos", "tipos", "accesos"]
     sesion.commit.assert_awaited_once()

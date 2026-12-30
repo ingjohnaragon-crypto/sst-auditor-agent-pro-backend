@@ -20,7 +20,7 @@ pertenecen a SP-147 (`tests/unit/domain/services/`).
 | `/api/v1/auth/login` | POST | `test_auth_login.py` | 200, 401, 422 |
 | `/api/v1/auth/refresh` | POST | `test_auth_refresh.py` | 200, 401, 422 |
 | `/api/v1/auth/yo` | GET | `test_auth_yo.py` | 200, 401 |
-| Guard RBAC | GET auxiliar | `test_requerir_roles.py` | 200, 403 |
+| Guard de permiso | GET auxiliar | `test_requerir_permiso.py` | 200, 403 |
 | `/api/v1/empresas` | POST/GET | `test_empresas.py` | 201, 200, 401, 403, 409 |
 | `/api/v1/empresas/{id}` | GET | `test_empresas.py` | 200, 404 |
 | `/api/v1/estandares-minimos` | GET | `test_estandares.py` | 200, 401, 422 |

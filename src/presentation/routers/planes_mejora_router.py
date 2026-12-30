@@ -12,12 +12,15 @@ from src.application.dto.solicitud_plan_mejora import (
     SolicitudActividadCronograma,
 )
 from src.application.services.servicio_planes_mejora import ServicioPlanesMejora
-from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import (
-    obtener_servicio_planes_mejora,
-    requerir_rol_escritor,
+from src.domain.models.codigos_permiso import (
+    PLANES_MEJORA_CREAR,
+    PLANES_MEJORA_EDITAR,
+    PLANES_MEJORA_ELIMINAR,
+    PLANES_MEJORA_VER,
 )
+from src.domain.models.usuario import Usuario
+from src.presentation.dependencies.autenticacion import requerir_permiso
+from src.presentation.dependencies.autoevaluacion import obtener_servicio_planes_mejora
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
     401: {
@@ -31,7 +34,7 @@ RESPUESTAS_ESCRITURA: dict[int | str, dict[str, object]] = {
     **RESPUESTAS_ERROR_COMUNES,
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
 }
 
@@ -61,7 +64,7 @@ router = APIRouter(prefix="/planes-mejora", tags=["Planes de mejora"])
 async def abrir_plan(
     autoevaluacion_id: UUID,
     solicitud: SolicitudAbrirPlanMejora,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(PLANES_MEJORA_CREAR)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> RespuestaPlanMejora:
     """Crea el plan. La empresa y el vínculo salen de la autoevaluación."""
@@ -83,7 +86,7 @@ async def abrir_plan(
 )
 async def obtener_plan_por_autoevaluacion(
     autoevaluacion_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(PLANES_MEJORA_VER)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> RespuestaPlanMejora:
     """Cualquier rol autenticado, incluido CONSULTA, puede leer."""
@@ -105,7 +108,7 @@ async def obtener_plan_por_autoevaluacion(
 )
 async def obtener_plan(
     plan_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(PLANES_MEJORA_VER)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> RespuestaPlanMejora:
     """Detalle del plan y de sus actividades."""
@@ -126,7 +129,7 @@ async def obtener_plan(
 )
 async def eliminar_plan(
     plan_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(PLANES_MEJORA_ELIMINAR)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> Response:
     """El CASCADE de la base elimina actividades y meses."""
@@ -150,7 +153,7 @@ async def eliminar_plan(
 async def agregar_actividad(
     plan_id: UUID,
     solicitud: SolicitudActividadCronograma,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(PLANES_MEJORA_CREAR)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> RespuestaPlanMejora:
     """Devuelve el plan completo, con la actividad nueva."""
@@ -174,7 +177,7 @@ async def actualizar_actividad(
     plan_id: UUID,
     actividad_id: UUID,
     solicitud: SolicitudActividadCronograma,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(PLANES_MEJORA_EDITAR)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> RespuestaPlanMejora:
     """Reemplaza textos y meses. El id de la actividad no cambia."""
@@ -196,7 +199,7 @@ async def actualizar_actividad(
 async def quitar_actividad(
     plan_id: UUID,
     actividad_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(PLANES_MEJORA_ELIMINAR)),
     servicio: ServicioPlanesMejora = Depends(obtener_servicio_planes_mejora),
 ) -> Response:
     """Persiste el plan sin esa actividad."""

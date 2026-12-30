@@ -15,12 +15,17 @@ from src.application.services.servicio_carga_evidencia import TAMANO_BLOQUE, lee
 from src.domain.exceptions.archivo_documental import ArchivoInvalidoError
 from src.domain.exceptions.autenticacion import TokenInvalidoException
 from src.domain.exceptions.evidencia import EvidenciaInvalidaError
+from src.domain.models.codigos_permiso import (
+    ARCHIVOS_CREAR,
+    ARCHIVOS_DESCARGAR,
+    ARCHIVOS_ELIMINAR,
+    ARCHIVOS_VER,
+)
 from src.domain.models.usuario import Usuario
 from src.presentation.dependencies.archivo_documental import (
     obtener_servicio_archivos_documentales,
 )
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import requerir_rol_escritor
+from src.presentation.dependencies.autenticacion import requerir_permiso
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
     401: {
@@ -38,7 +43,7 @@ RESPUESTAS_ESCRITURA: dict[int | str, dict[str, object]] = {
     **RESPUESTAS_ERROR_COMUNES,
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
     503: {
         "model": RespuestaError,
@@ -61,7 +66,7 @@ router = APIRouter(
 )
 async def listar_archivos(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(ARCHIVOS_VER)),
     servicio: ServicioArchivosDocumentales = Depends(obtener_servicio_archivos_documentales),
 ) -> list[RespuestaArchivoDocumental]:
     """Cualquier rol autenticado, incluido CONSULTA, puede listar."""
@@ -78,7 +83,7 @@ async def listar_archivos(
 async def cargar_archivo(
     empresa_id: UUID,
     archivo: UploadFile = File(...),
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(ARCHIVOS_CREAR)),
     servicio: ServicioArchivosDocumentales = Depends(obtener_servicio_archivos_documentales),
 ) -> RespuestaArchivoDocumental:
     """Guarda el binario en R2 y los metadatos. El cliente no elige la clave."""
@@ -113,7 +118,7 @@ async def cargar_archivo(
 async def descargar_archivo(
     empresa_id: UUID,
     archivo_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(ARCHIVOS_DESCARGAR)),
     servicio: ServicioArchivosDocumentales = Depends(obtener_servicio_archivos_documentales),
 ) -> Response:
     """Transmite el archivo con la sesión Bearer. No expone URL de R2."""
@@ -135,7 +140,7 @@ async def descargar_archivo(
 async def eliminar_archivo(
     empresa_id: UUID,
     archivo_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(ARCHIVOS_ELIMINAR)),
     servicio: ServicioArchivosDocumentales = Depends(obtener_servicio_archivos_documentales),
 ) -> Response:
     """Borra el objeto del almacén y la fila de metadatos."""

@@ -2,7 +2,15 @@
 
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class RespuestaPerfilSesion(BaseModel):
+    """Perfil asignado, visible en la sesión."""
+
+    id: UUID
+    codigo: str
+    nombre: str
 
 
 class RespuestaUsuario(BaseModel):
@@ -11,4 +19,6 @@ class RespuestaUsuario(BaseModel):
     id: UUID
     nombre_completo: str
     correo: str
-    rol: str
+    rol: str | None
+    perfiles: list[RespuestaPerfilSesion] = Field(default_factory=list)
+    permisos: list[str] = Field(default_factory=list)

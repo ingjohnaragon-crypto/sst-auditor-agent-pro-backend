@@ -25,15 +25,24 @@ from src.infrastructure.database.modelos import (  # noqa: F401 — registra tab
     EstandarMinimoORM,
     EvaluacionRiesgoORM,
     EvidenciaORM,
+    FuncionalidadORM,
     PeligroORM,
+    PerfilORM,
+    PerfilPermisoORM,
     PeriodoIndicadorORM,
+    PermisoORM,
     ProcesoActividadORM,
     SolicitudSugerenciaORM,
     TipoDocumentoEstandarORM,
     TipoDocumentoSstORM,
     UsuarioORM,
+    UsuarioPerfilORM,
 )
+from src.infrastructure.database.semillas.perfiles_accesos import sembrar_perfiles_accesos
 from src.infrastructure.database.sesion import obtener_sesion
+from src.infrastructure.repositories.repositorio_perfil_sqlalchemy import (
+    RepositorioPerfilSQLAlchemy,
+)
 from src.infrastructure.repositories.repositorio_usuario_sqlalchemy import (
     RepositorioUsuarioSQLAlchemy,
 )
@@ -44,6 +53,7 @@ CONTRASENA_VALIDA = "Password1!"
 CORREO_ADMIN = "admin@empresa.com"
 CORREO_CONSULTA = "consulta@empresa.com"
 CORREO_INACTIVO = "inactivo@empresa.com"
+CORREO_SUPERADMIN = "superadmin@empresa.com"
 
 
 @dataclass(frozen=True)
@@ -51,6 +61,7 @@ class UsuariosSemilla:
     correo_admin: str = CORREO_ADMIN
     correo_consulta: str = CORREO_CONSULTA
     correo_inactivo: str = CORREO_INACTIVO
+    correo_superadmin: str = CORREO_SUPERADMIN
     contrasena: str = CONTRASENA_VALIDA
 
 
@@ -114,6 +125,13 @@ async def cliente_async() -> AsyncIterator[AsyncClient]:
         )
         inactivo.activo = False
         await repo.guardar(inactivo)
+        await repo.guardar(
+            Usuario.crear(
+                nombre_completo="Superadmin Prueba",
+                correo=CORREO_SUPERADMIN,
+                hash_contrasena=hash_contrasena,
+            )
+        )
 
         valores = (Decimal("10.00"), Decimal("10.00"), Decimal("65.00"))
         ciclos = ("PLANEAR", "HACER", "PLANEAR")
@@ -127,6 +145,17 @@ async def cliente_async() -> AsyncIterator[AsyncClient]:
             sesion.add(fila)
             await sesion.flush()
             ids_estandares.append(fila.id)
+        await sembrar_perfiles_accesos(sesion)
+        repo_perfil = RepositorioPerfilSQLAlchemy(sesion)
+        superadmin = await repo.buscar_por_correo(CORREO_SUPERADMIN)
+        perfil_superadmin = await repo_perfil.buscar_por_codigo("SUPERADMIN")
+        if (
+            superadmin is not None
+            and superadmin.id is not None
+            and perfil_superadmin is not None
+            and perfil_superadmin.id is not None
+        ):
+            await repo.reemplazar_perfiles(superadmin.id, [perfil_superadmin.id])
         await sesion.commit()
 
     # Expone IDs en el cliente para tests (atributo auxiliar).

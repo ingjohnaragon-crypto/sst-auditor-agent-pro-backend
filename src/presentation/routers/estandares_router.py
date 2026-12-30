@@ -8,9 +8,10 @@ from fastapi import status as http_status
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.dto.respuesta_estandar_minimo import RespuestaEstandarMinimo
 from src.application.services.servicio_autoevaluaciones import ServicioAutoevaluaciones
+from src.domain.models.codigos_permiso import DIAGNOSTICO_VER
 from src.domain.models.estandar_minimo import CicloPHVA
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.autoevaluacion import (
     obtener_servicio_autoevaluaciones,
 )
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/estandares-minimos", tags=["Estándares mínimos"])
 )
 async def listar_estandares(
     ciclo_phva: Literal["PLANEAR", "HACER", "VERIFICAR", "ACTUAR"] | None = Query(default=None),
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DIAGNOSTICO_VER)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> list[RespuestaEstandarMinimo]:
     """Devuelve el catálogo; filtro opcional por ciclo PHVA (valor inválido → 422)."""

@@ -15,6 +15,7 @@ No es necesario modificar `src/main.py`.
 from fastapi import APIRouter
 
 from src.infrastructure.config.settings import get_settings
+from src.presentation.routers.accesos_router import router as accesos_router
 from src.presentation.routers.acciones_mejora_router import (
     router as acciones_mejora_router,
 )
@@ -74,6 +75,7 @@ api_router.include_router(health_router)
 api_router.include_router(ping_router, prefix=settings.api_prefix)
 api_router.include_router(auth_router, prefix=settings.api_prefix)
 api_router.include_router(empresas_router, prefix=settings.api_prefix)
+api_router.include_router(accesos_router, prefix=settings.api_prefix)
 api_router.include_router(indicadores_router, prefix=settings.api_prefix)
 api_router.include_router(archivos_documentales_router, prefix=settings.api_prefix)
 api_router.include_router(catalogo_documentos_router, prefix=settings.api_prefix)

@@ -27,7 +27,8 @@ tablas de ese documento.
 ## Entidad `Usuario`
 
 Representa a un usuario del sistema con credenciales cifradas (nunca
-contraseña en claro) y un rol de acceso RBAC.
+contraseña en claro). El campo `rol` queda como dato heredado y puede ser
+nulo. El acceso efectivo es la unión de los permisos de sus perfiles.
 
 ### Dominio
 
@@ -37,12 +38,15 @@ contraseña en claro) y un rol de acceso RBAC.
 | `nombre_completo` | `str` | Obligatorio, no vacío |
 | `correo` | `str` | Normalizado a minúsculas; formato validado en dominio |
 | `hash_contrasena` | `str` | Hash bcrypt (costo 12); nunca expuesto en DTOs de respuesta |
-| `rol` | `RolUsuario` | Ver enum abajo |
+| `rol` | `RolUsuario \| None` | Dato heredado; ver enum abajo |
 | `activo` | `bool` | `false` impide login y refresh |
+| `perfiles` | `tuple[PerfilAsignado, ...]` | Solo lectura; se carga desde persistencia |
+| `permisos` | `frozenset[str]` | Unión de códigos; sin duplicados |
 | `fecha_creacion` | `datetime` | UTC |
 | `fecha_actualizacion` | `datetime` | UTC |
 
-Factoría: `Usuario.crear(nombre_completo, correo, hash_contrasena, rol)`.
+Factoría: `Usuario.crear(nombre_completo, correo, hash_contrasena, rol=None)`.
+`tiene_permiso(codigo)` consulta el conjunto efectivo.
 
 ### Enum `RolUsuario`
 
@@ -62,13 +66,86 @@ Migración inicial: `alembic/versions/a1b2c3d4e5f6_crear_tabla_usuarios.py`.
 | `nombre_completo` | `VARCHAR(150)` | NOT NULL |
 | `correo` | `VARCHAR(254)` | NOT NULL, UNIQUE (índice único), almacenado en minúsculas |
 | `hash_contrasena` | `VARCHAR(72)` | NOT NULL |
-| `rol` | `VARCHAR(30)` | NOT NULL (`ADMINISTRADOR` \| `AUDITOR_SST` \| `CONSULTA`) |
+| `rol` | `VARCHAR(30)` | NULL permitido; dato heredado (`ADMINISTRADOR` \| `AUDITOR_SST` \| `CONSULTA`) |
 | `activo` | `BOOLEAN` | NOT NULL, default `true` |
 | `fecha_creacion` | `TIMESTAMPTZ` | NOT NULL, `server_default=now()` |
 | `fecha_actualizacion` | `TIMESTAMPTZ` | NOT NULL, `server_default=now()`, `onupdate` |
 
 El esquema de producción se aplica **solo** vía Alembic (`alembic upgrade head`).
 `Base.metadata.create_all()` está reservado a pruebas de integración.
+
+Migración de accesos: `alembic/versions/a3b4c5d6e7f8_crear_tablas_accesos.py`
+(`usuarios.rol` pasa a nullable).
+
+---
+
+## Modelo de accesos (SP-288)
+
+Funcionalidad, permiso y perfil. Las tablas puente no llevan UUID propio.
+
+### `funcionalidades`
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `codigo` | `VARCHAR(80)` | NOT NULL, UNIQUE, minúsculas y snake_case |
+| `nombre` | `VARCHAR(150)` | NOT NULL |
+| `orden` | `INTEGER` | NOT NULL |
+
+### `permisos`
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `funcionalidad_id` | `UUID` | FK a `funcionalidades` |
+| `accion` | `VARCHAR(30)` | `ver`, `crear`, `editar`, `eliminar`, `finalizar`, `descargar`, `administrar` |
+| `codigo` | `VARCHAR(120)` | NOT NULL, UNIQUE (`<funcionalidad>.<accion>`) |
+| `reservado` | `BOOLEAN` | Solo `accesos.administrar` |
+
+Único `(funcionalidad_id, accion)`.
+
+### `perfiles`
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `codigo` | `VARCHAR(80)` | NOT NULL, UNIQUE, inmutable |
+| `nombre` | `VARCHAR(150)` | NOT NULL, único sin distinguir mayúsculas |
+| `descripcion` | `VARCHAR(300)` | NULL |
+| `es_sistema` | `BOOLEAN` | `SUPERADMIN` no se edita ni se borra |
+
+### `perfil_permisos`
+
+Clave compuesta `(perfil_id, permiso_id)`. `perfil_id` con `ON DELETE CASCADE`.
+
+### `usuario_perfiles`
+
+Clave compuesta `(usuario_id, perfil_id)`. Sin cascada. Índice por `perfil_id`.
+
+### Catálogo inicial (SP-292)
+
+La carga vive en `src/infrastructure/database/semillas/catalogo_accesos.py`.
+Es idempotente por `codigo`: inserta lo que falta y actualiza nombre y orden.
+Solo `accesos.administrar` queda `reservado`.
+
+| Funcionalidad | Acciones |
+|---|---|
+| `inicio` | `ver`, `descargar` |
+| `empresas` | `crear` |
+| `diagnostico` | `ver`, `crear`, `editar`, `finalizar`, `descargar` |
+| `evidencias` | `ver`, `crear`, `eliminar`, `descargar` |
+| `planes_mejora` | `ver`, `crear`, `editar`, `eliminar` |
+| `matriz_riesgos` | `ver`, `crear`, `editar`, `eliminar` |
+| `archivos` | `ver`, `crear`, `eliminar`, `descargar` |
+| `documentos` | `ver`, `editar`, `descargar` |
+| `indicadores` | `ver`, `crear` |
+| `consulta_normativa` | `ver` |
+| `accesos` | `administrar` |
+
+### Cómo agregar un módulo nuevo
+
+1. Crear una migración de datos (no un condicional de rol).
+2. Insertar la funcionalidad y sus permisos por `codigo`.
+3. Conceder todos esos permisos a `SUPERADMIN`.
+4. Indicar qué perfiles iniciales los reciben, solo si el perfil aún no tenía permisos propios.
+5. Declarar el permiso en cada endpoint nuevo. El frontend lee el `ver` para el menú.
 
 ---
 

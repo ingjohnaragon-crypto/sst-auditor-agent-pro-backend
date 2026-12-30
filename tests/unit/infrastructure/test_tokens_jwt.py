@@ -116,3 +116,19 @@ def test_should_lanzar_token_invalido_when_token_corrupto() -> None:
 
     with pytest.raises(TokenInvalidoException):
         servicio.decodificar("no.es.un-jwt")
+
+
+def test_should_omitir_claim_rol_when_usuario_sin_rol() -> None:
+    usuario = Usuario.crear(
+        nombre_completo="Nuevo Usuario",
+        correo="nuevo@empresa.com",
+        hash_contrasena="$2b$12$hash",
+    )
+    usuario.id = uuid4()
+    servicio = TokensJWT(construir_settings())
+
+    claims = servicio.decodificar(servicio.emitir_token_acceso(usuario))
+
+    assert claims["sub"] == str(usuario.id)
+    assert "rol" not in claims
+    assert "permisos" not in claims

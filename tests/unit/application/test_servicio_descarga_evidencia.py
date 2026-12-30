@@ -9,6 +9,7 @@ from src.domain.exceptions.autenticacion import TokenExpiradoException, TokenInv
 from src.domain.exceptions.autoevaluacion import AccesoDenegadoError
 from src.domain.exceptions.evidencia import ArchivoNoDisponibleError, EvidenciaNoEncontradaError
 from src.domain.models.acceso_evidencia import ResultadoAccesoEvidencia
+from src.domain.models.codigos_permiso import EVIDENCIAS_DESCARGAR
 from src.domain.models.evidencia import Evidencia
 from src.domain.models.usuario import RolUsuario, Usuario
 from src.domain.repositories.servicio_tokens import TIPO_TOKEN_DESCARGA
@@ -26,6 +27,8 @@ def _usuario(rol: RolUsuario = RolUsuario.AUDITOR_SST, *, activo: bool = True) -
     )
     usuario.id = uuid4()
     usuario.activo = activo
+    if rol != RolUsuario.CONSULTA:
+        usuario.asignar_acceso((), {EVIDENCIAS_DESCARGAR})
     return usuario
 
 
@@ -53,6 +56,10 @@ def _servicio(
     evidencias.buscar_por_id.return_value = evidencia
     usuarios = AsyncMock()
     usuarios.buscar_por_id.return_value = usuario
+    usuarios.obtener_acceso_sesion.return_value = (
+        (),
+        usuario.permisos if usuario is not None else frozenset(),
+    )
     accesos = AsyncMock()
     tokens = MagicMock()
     tokens.emitir_token_descarga.return_value = "jwt-descarga"
@@ -174,3 +181,25 @@ async def test_should_autorizar_when_objeto_esta_en_almacen() -> None:
     assert archivo.contenido == PDF
     acceso = accesos.guardar.await_args.args[0]
     assert acceso.resultado == ResultadoAccesoEvidencia.AUTORIZADO
+
+
+@pytest.mark.asyncio
+async def test_should_rechazar_canje_when_permiso_retirado_despues_de_emitir() -> None:
+    usuario = _usuario()
+    evidencia = _evidencia()
+    servicio, accesos, tokens, _almacen = _servicio(evidencia, usuario)
+    await servicio.emitir_enlace(evidencia.id, usuario)  # type: ignore[arg-type]
+    usuario.asignar_acceso((), ())
+    usuarios_sin_permiso = usuario
+    servicio._usuarios.buscar_por_id.return_value = usuarios_sin_permiso  # type: ignore[attr-defined]
+    servicio._usuarios.obtener_acceso_sesion.return_value = ((), frozenset())  # type: ignore[attr-defined]
+    tokens.decodificar.return_value = {
+        "tipo": TIPO_TOKEN_DESCARGA,
+        "sub": str(usuario.id),
+        "evidencia_id": str(evidencia.id),
+    }
+
+    with pytest.raises(AccesoDenegadoError):
+        await servicio.canjear("jwt")
+    acceso = accesos.guardar.await_args.args[0]
+    assert acceso.resultado == ResultadoAccesoEvidencia.DENEGADO

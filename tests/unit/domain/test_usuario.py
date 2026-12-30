@@ -65,3 +65,20 @@ def test_should_lanzar_error_when_hash_vacio() -> None:
 
 def test_should_definir_los_tres_roles_de_sst() -> None:
     assert {rol.value for rol in RolUsuario} == {"ADMINISTRADOR", "AUDITOR_SST", "CONSULTA"}
+
+
+def test_should_actualizar_datos_y_desactivar_when_usuario_existente() -> None:
+    usuario = Usuario.crear(
+        nombre_completo="Ana Auditora",
+        correo="ana@empresa.com",
+        hash_contrasena="$2b$12$hashdeprueba",
+    )
+
+    usuario.actualizar_datos("Ana Pérez", "Ana.Perez@Empresa.COM")
+    usuario.definir_activo(False)
+    usuario.cambiar_hash("$2b$12$nuevohash")
+
+    assert usuario.nombre_completo == "Ana Pérez"
+    assert usuario.correo == "ana.perez@empresa.com"
+    assert usuario.activo is False
+    assert usuario.hash_contrasena == "$2b$12$nuevohash"

@@ -16,10 +16,14 @@ from src.application.services.servicio_documentos_empresa import ServicioDocumen
 from src.domain.exceptions.autenticacion import TokenInvalidoException
 from src.domain.exceptions.documento_empresa import DocumentoInvalidoError
 from src.domain.exceptions.evidencia import EvidenciaInvalidaError
+from src.domain.models.codigos_permiso import (
+    DOCUMENTOS_DESCARGAR,
+    DOCUMENTOS_EDITAR,
+    DOCUMENTOS_VER,
+)
 from src.domain.models.documento_empresa import EstadoDocumentoEmpresa
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import requerir_rol_escritor
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.documento_empresa import (
     obtener_servicio_documentos_empresa,
 )
@@ -40,7 +44,7 @@ RESPUESTAS_ESCRITURA: dict[int | str, dict[str, object]] = {
     **RESPUESTAS_ERROR_COMUNES,
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
     409: {
         "model": RespuestaError,
@@ -67,7 +71,7 @@ router = APIRouter(
 )
 async def listar_documentos_empresa(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DOCUMENTOS_VER)),
     servicio: ServicioDocumentosEmpresa = Depends(obtener_servicio_documentos_empresa),
 ) -> list[RespuestaDocumentoEmpresa]:
     """Devuelve un ítem por tipo; sin fila se presenta como PENDIENTE."""
@@ -85,7 +89,7 @@ async def cargar_documento(
     empresa_id: UUID,
     tipo_id: UUID,
     archivo: UploadFile = File(...),
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(DOCUMENTOS_EDITAR)),
     servicio: ServicioDocumentosEmpresa = Depends(obtener_servicio_documentos_empresa),
 ) -> RespuestaDocumentoEmpresa:
     """Guarda el binario en R2 y deja el documento en CARGADO."""
@@ -121,7 +125,7 @@ async def cargar_documento(
 async def descargar_documento(
     empresa_id: UUID,
     tipo_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DOCUMENTOS_DESCARGAR)),
     servicio: ServicioDocumentosEmpresa = Depends(obtener_servicio_documentos_empresa),
 ) -> Response:
     """Transmite con sesión Bearer; no expone URL de R2 ni clave_objeto."""
@@ -150,7 +154,7 @@ async def marcar_documento(
     empresa_id: UUID,
     tipo_id: UUID,
     cuerpo: SolicitudMarcarDocumento,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(DOCUMENTOS_EDITAR)),
     servicio: ServicioDocumentosEmpresa = Depends(obtener_servicio_documentos_empresa),
 ) -> RespuestaDocumentoEmpresa:
     """Solo acepta estado REVISADO desde CARGADO."""

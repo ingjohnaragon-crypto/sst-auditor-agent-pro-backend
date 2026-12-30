@@ -15,9 +15,9 @@ from src.application.dto.solicitud_indicadores import (
     SolicitudGuardarPeriodoIndicador,
 )
 from src.application.services.servicio_indicadores_sst import ServicioIndicadoresSst
+from src.domain.models.codigos_permiso import INDICADORES_CREAR, INDICADORES_VER
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import requerir_rol_escritor
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.indicadores import obtener_servicio_indicadores
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
@@ -40,7 +40,7 @@ router = APIRouter(prefix="/empresas/{empresa_id}/indicadores", tags=["Indicador
 async def calcular_indicadores(
     empresa_id: UUID,
     solicitud: SolicitudCalcularIndicadores,
-    _: Usuario = Depends(requerir_rol_escritor),
+    _: Usuario = Depends(requerir_permiso(INDICADORES_CREAR)),
     servicio: ServicioIndicadoresSst = Depends(obtener_servicio_indicadores),
 ) -> RespuestaIndicadores:
     """Calcula frecuencia, severidad, proyección y meta. No persiste."""
@@ -60,7 +60,7 @@ async def calcular_indicadores(
 async def guardar_periodo(
     empresa_id: UUID,
     solicitud: SolicitudGuardarPeriodoIndicador,
-    _: Usuario = Depends(requerir_rol_escritor),
+    _: Usuario = Depends(requerir_permiso(INDICADORES_CREAR)),
     servicio: ServicioIndicadoresSst = Depends(obtener_servicio_indicadores),
 ) -> RespuestaPeriodoIndicador:
     """Guarda el período con el resultado calculado en el servidor."""
@@ -74,7 +74,7 @@ async def guardar_periodo(
 )
 async def listar_periodos(
     empresa_id: UUID,
-    _: Usuario = Depends(obtener_usuario_actual),
+    _: Usuario = Depends(requerir_permiso(INDICADORES_VER)),
     servicio: ServicioIndicadoresSst = Depends(obtener_servicio_indicadores),
 ) -> list[RespuestaPeriodoIndicador]:
     """Histórico de la empresa en orden cronológico."""

@@ -10,8 +10,9 @@ from src.domain.exceptions.autenticacion import TokenInvalidoException
 from src.domain.exceptions.autoevaluacion import AccesoDenegadoError
 from src.domain.exceptions.evidencia import ArchivoNoDisponibleError, EvidenciaNoEncontradaError
 from src.domain.models.acceso_evidencia import AccesoEvidencia, ResultadoAccesoEvidencia
+from src.domain.models.codigos_permiso import EVIDENCIAS_DESCARGAR
 from src.domain.models.evidencia import Evidencia
-from src.domain.models.usuario import RolUsuario, Usuario
+from src.domain.models.usuario import Usuario
 from src.domain.repositories.repositorio_acceso_evidencia import RepositorioAccesoEvidencia
 from src.domain.repositories.repositorio_evidencia import RepositorioEvidencia
 from src.domain.repositories.repositorio_usuario import RepositorioUsuario
@@ -62,14 +63,17 @@ class ServicioDescargaEvidencia:
         )
 
     async def canjear(self, token: str) -> ArchivoAutorizado:
-        """Revalida rol y evidencia, audita y solo entonces lee el objeto."""
+        """Revalida el permiso de descarga y la evidencia, audita y lee el objeto."""
         claims = self._tokens.decodificar(token)
         if claims.get("tipo") != TIPO_TOKEN_DESCARGA:
             raise TokenInvalidoException()
         usuario_id = _uuid_claim(claims.get("sub"))
         evidencia_id = _uuid_claim(claims.get("evidencia_id"))
         usuario = await self._usuarios.buscar_por_id(usuario_id)
-        if usuario is None or not _es_escritor(usuario):
+        if usuario is not None and usuario.id is not None:
+            perfiles, permisos = await self._usuarios.obtener_acceso_sesion(usuario.id)
+            usuario.asignar_acceso(perfiles, permisos)
+        if usuario is None or not _puede_descargar(usuario):
             if usuario is not None:
                 await self._auditar(evidencia_id, usuario_id, ResultadoAccesoEvidencia.DENEGADO)
             raise AccesoDenegadoError()
@@ -91,7 +95,7 @@ class ServicioDescargaEvidencia:
         )
 
     def _exigir_escritor(self, usuario: Usuario) -> None:
-        if not _es_escritor(usuario):
+        if not _puede_descargar(usuario):
             raise AccesoDenegadoError()
 
     async def _evidencia_activa(self, evidencia_id: UUID) -> Evidencia:
@@ -109,8 +113,8 @@ class ServicioDescargaEvidencia:
         await self._accesos.guardar(AccesoEvidencia.registrar(evidencia_id, usuario_id, resultado))
 
 
-def _es_escritor(usuario: Usuario) -> bool:
-    return usuario.activo and usuario.rol != RolUsuario.CONSULTA
+def _puede_descargar(usuario: Usuario) -> bool:
+    return usuario.activo and usuario.tiene_permiso(EVIDENCIAS_DESCARGAR)
 
 
 def _uuid_claim(valor: object) -> UUID:

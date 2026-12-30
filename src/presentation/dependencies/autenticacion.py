@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.application.services.servicio_autenticacion import ServicioAutenticacion
 from src.domain.exceptions.autenticacion import (
     CredencialesInvalidasException,
-    PermisosInsuficientesException,
     TokenInvalidoException,
 )
-from src.domain.models.usuario import RolUsuario, Usuario
+from src.domain.exceptions.autoevaluacion import AccesoDenegadoError
+from src.domain.models.codigos_permiso import ACCESOS_ADMINISTRAR
+from src.domain.models.perfil import CODIGO_PERFIL_SUPERADMIN
+from src.domain.models.usuario import Usuario
 from src.domain.repositories.repositorio_usuario import RepositorioUsuario
 from src.domain.repositories.servicio_hash_contrasena import ServicioHashContrasena
 from src.domain.repositories.servicio_tokens import ServicioTokens
@@ -85,17 +87,26 @@ async def obtener_usuario_actual(
         raise TokenInvalidoException()
     if not usuario.activo:
         raise CredencialesInvalidasException()
+    if usuario.id is not None:
+        perfiles, permisos = await repositorio.obtener_acceso_sesion(usuario.id)
+        usuario.asignar_acceso(perfiles, permisos)
     return usuario
 
 
-def requerir_roles(*roles: RolUsuario) -> Callable[..., Awaitable[Usuario]]:
-    """Fábrica de dependencias: exige que el rol del usuario esté en la lista permitida."""
+def requerir_permiso(codigo: str) -> Callable[..., Awaitable[Usuario]]:
+    """Fábrica de dependencias: exige el código de permiso vigente en base de datos."""
 
     async def dependencia(
         usuario: Usuario = Depends(obtener_usuario_actual),
     ) -> Usuario:
-        if usuario.rol not in roles:
-            raise PermisosInsuficientesException()
-        return usuario
+        if usuario.tiene_permiso(codigo):
+            return usuario
+        es_superadmin = any(
+            perfil.codigo == CODIGO_PERFIL_SUPERADMIN for perfil in usuario.perfiles
+        )
+        if codigo == ACCESOS_ADMINISTRAR and es_superadmin:
+            return usuario
+        raise AccesoDenegadoError()
 
+    dependencia.permiso_requerido = codigo  # type: ignore[attr-defined]
     return dependencia

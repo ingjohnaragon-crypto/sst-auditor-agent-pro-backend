@@ -8,8 +8,9 @@ from fastapi import status as http_status
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.dto.respuesta_resumen_ejecutivo import RespuestaResumenEjecutivo
 from src.application.services.servicio_resumen_ejecutivo import ServicioResumenEjecutivo
+from src.domain.models.codigos_permiso import INICIO_VER
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.resumen_ejecutivo import (
     obtener_servicio_resumen_ejecutivo,
 )
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/empresas", tags=["Empresas"])
 )
 async def obtener_resumen_ejecutivo(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(INICIO_VER)),
     servicio: ServicioResumenEjecutivo = Depends(obtener_servicio_resumen_ejecutivo),
 ) -> RespuestaResumenEjecutivo:
     """Cualquier rol autenticado, incluido CONSULTA. No escribe datos."""

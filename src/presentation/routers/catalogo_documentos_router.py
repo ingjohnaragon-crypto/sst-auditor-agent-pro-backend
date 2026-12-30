@@ -6,8 +6,9 @@ from fastapi import status as http_status
 from src.application.dto.respuesta_documento_empresa import RespuestaTipoDocumentoSst
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.services.servicio_documentos_empresa import ServicioDocumentosEmpresa
+from src.domain.models.codigos_permiso import DOCUMENTOS_VER
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.documento_empresa import (
     obtener_servicio_documentos_empresa,
 )
@@ -28,7 +29,7 @@ router = APIRouter(prefix="/catalogo-documentos", tags=["Catálogo documental PH
     summary="Lista los tipos de documento del ciclo PHVA",
 )
 async def listar_catalogo_documentos(
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DOCUMENTOS_VER)),
     servicio: ServicioDocumentosEmpresa = Depends(obtener_servicio_documentos_empresa),
 ) -> list[RespuestaTipoDocumentoSst]:
     """Incluye `estandares_ids` cuando hay vínculo con Res. 0312."""

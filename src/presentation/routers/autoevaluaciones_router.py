@@ -17,11 +17,16 @@ from src.application.dto.solicitud_crear_autoevaluacion import (
 )
 from src.application.services.servicio_autoevaluaciones import ServicioAutoevaluaciones
 from src.domain.exceptions.autenticacion import TokenInvalidoException
+from src.domain.models.codigos_permiso import (
+    DIAGNOSTICO_CREAR,
+    DIAGNOSTICO_EDITAR,
+    DIAGNOSTICO_FINALIZAR,
+    DIAGNOSTICO_VER,
+)
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.autoevaluacion import (
     obtener_servicio_autoevaluaciones,
-    requerir_rol_escritor,
 )
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
@@ -36,7 +41,7 @@ RESPUESTAS_ESCRITURA: dict[int | str, dict[str, object]] = {
     **RESPUESTAS_ERROR_COMUNES,
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
 }
 
@@ -58,7 +63,7 @@ router = APIRouter(prefix="/autoevaluaciones", tags=["Autoevaluaciones"])
 )
 async def crear_autoevaluacion(
     solicitud: SolicitudCrearAutoevaluacion,
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(DIAGNOSTICO_CREAR)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> RespuestaAutoevaluacion:
     """Crea una autoevaluación; `usuario_id` se toma del Bearer token."""
@@ -76,7 +81,7 @@ async def crear_autoevaluacion(
 )
 async def listar_autoevaluaciones(
     empresa_id: UUID = Query(...),
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DIAGNOSTICO_VER)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> list[RespuestaAutoevaluacion]:
     """Histórico ordenado por fecha desc; sin calificaciones embebidas."""
@@ -99,7 +104,7 @@ async def listar_autoevaluaciones(
 )
 async def obtener_cumplimiento_phva(
     id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DIAGNOSTICO_VER)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> RespuestaCumplimientoPHVA:
     """Preview en vivo o resumen finalizado; ítems sin calificar aportan 0."""
@@ -121,7 +126,7 @@ async def obtener_cumplimiento_phva(
 )
 async def obtener_autoevaluacion(
     id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DIAGNOSTICO_VER)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> RespuestaAutoevaluacion:
     """Detalle con calificaciones embebidas."""
@@ -150,7 +155,7 @@ async def calificar_estandar(
     id: UUID,
     estandar_id: UUID,
     solicitud: SolicitudCalificarEstandar,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(DIAGNOSTICO_EDITAR)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> RespuestaCalificacionEstandar:
     """Upsert idempotente; el puntaje se deriva en dominio."""
@@ -177,7 +182,7 @@ async def calificar_estandar(
 )
 async def finalizar_autoevaluacion(
     id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(DIAGNOSTICO_FINALIZAR)),
     servicio: ServicioAutoevaluaciones = Depends(obtener_servicio_autoevaluaciones),
 ) -> RespuestaAutoevaluacion:
     """Aplica NO_APLICA por perfil, exige el catálogo y fija puntaje/plan de mejora."""

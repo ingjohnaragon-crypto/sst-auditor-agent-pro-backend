@@ -138,6 +138,209 @@ paths:
         default:
           $ref: "#/components/responses/ErrorPorDefecto"
 
+  /api/v1/accesos/funcionalidades:
+    get:
+      summary: Lista funcionalidades y permisos del catálogo
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Catálogo de funcionalidades
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaFuncionalidadAcceso"
+        "401":
+          description: Token inválido o ausente (TOKEN_INVALIDO)
+        "403":
+          description: Permiso insuficiente (ACCESO_DENEGADO)
+
+  /api/v1/accesos/usuarios:
+    get:
+      summary: Lista usuarios ordenados por nombre
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Usuarios administrables
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaUsuarioAcceso"
+        "403":
+          description: Permiso insuficiente (ACCESO_DENEGADO)
+    post:
+      summary: Crea un usuario con perfiles y contraseña inicial
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCrearUsuarioAcceso"
+      responses:
+        "201":
+          description: Usuario creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaUsuarioAcceso"
+        "409":
+          description: Correo duplicado (CORREO_DUPLICADO)
+
+  /api/v1/accesos/usuarios/{id}:
+    patch:
+      summary: Actualiza datos, estado o contraseña de un usuario
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudActualizarUsuarioAcceso"
+      responses:
+        "200":
+          description: Usuario actualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaUsuarioAcceso"
+        "404":
+          description: Usuario inexistente (USUARIO_NO_ENCONTRADO)
+        "409":
+          description: CORREO_DUPLICADO o ULTIMO_SUPERADMIN
+
+  /api/v1/accesos/usuarios/{id}/perfiles:
+    put:
+      summary: Reemplaza los perfiles de un usuario
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudReemplazarPerfilesUsuario"
+      responses:
+        "200":
+          description: Perfiles reemplazados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaUsuarioAcceso"
+        "409":
+          description: ULTIMO_SUPERADMIN
+
+  /api/v1/accesos/perfiles:
+    get:
+      summary: Lista perfiles ordenados por nombre
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Perfiles administrables
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaPerfilAcceso"
+    post:
+      summary: Crea un perfil y deriva su código del nombre
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudCrearPerfilAcceso"
+      responses:
+        "201":
+          description: Perfil creado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaPerfilAcceso"
+        "409":
+          description: Perfil duplicado (PERFIL_DUPLICADO)
+
+  /api/v1/accesos/perfiles/{id}:
+    patch:
+      summary: Renombra un perfil sin cambiar su código
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudActualizarPerfilAcceso"
+      responses:
+        "200":
+          description: Perfil actualizado
+        "409":
+          description: PERFIL_DE_SISTEMA o PERFIL_DUPLICADO
+    delete:
+      summary: Borra un perfil que no esté en uso
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "204":
+          description: Perfil eliminado
+        "409":
+          description: PERFIL_EN_USO o PERFIL_DE_SISTEMA
+
+  /api/v1/accesos/perfiles/{id}/permisos:
+    put:
+      summary: Reemplaza los permisos de un perfil
+      tags: [Accesos]
+      security: [{bearerAuth: []}]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudReemplazarPermisosPerfil"
+      responses:
+        "200":
+          description: Permisos reemplazados
+        "409":
+          description: PERFIL_DE_SISTEMA
+        "422":
+          description: PERMISO_DESCONOCIDO, PERMISO_RESERVADO o PERMISO_VER_REQUERIDO
+
   /api/v1/empresas:
     post:
       summary: Crea una empresa
@@ -2148,7 +2351,7 @@ components:
     RespuestaUsuario:
       type: object
       description: Perfil público del usuario (sin hash de contraseña).
-      required: [id, nombre_completo, correo, rol]
+      required: [id, nombre_completo, correo, rol, perfiles, permisos]
       properties:
         id:
           type: string
@@ -2161,8 +2364,130 @@ components:
           format: email
           example: ana@empresa.com
         rol:
-          type: string
-          enum: [ADMINISTRADOR, AUDITOR_SST, CONSULTA]
+          type: [string, "null"]
+          enum: [ADMINISTRADOR, AUDITOR_SST, CONSULTA, null]
+        perfiles:
+          type: array
+          items:
+            type: object
+            required: [id, codigo, nombre]
+            properties:
+              id:
+                type: string
+                format: uuid
+              codigo:
+                type: string
+                example: ADMINISTRADOR
+              nombre:
+                type: string
+                example: Administrador
+        permisos:
+          type: array
+          items:
+            type: string
+          example: [diagnostico.ver, empresas.crear]
+    RespuestaPerfilAsignado:
+      type: object
+      required: [id, codigo, nombre]
+      properties:
+        id: {type: string, format: uuid}
+        codigo: {type: string}
+        nombre: {type: string}
+    RespuestaUsuarioAcceso:
+      type: object
+      required: [id, nombre_completo, correo, activo, perfiles, fecha_creacion]
+      properties:
+        id: {type: string, format: uuid}
+        nombre_completo: {type: string}
+        correo: {type: string, format: email}
+        activo: {type: boolean}
+        perfiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RespuestaPerfilAsignado"
+        fecha_creacion: {type: string, format: date-time}
+    RespuestaPerfilAcceso:
+      type: object
+      required: [id, codigo, nombre, descripcion, es_sistema, permisos, total_usuarios]
+      properties:
+        id: {type: string, format: uuid}
+        codigo: {type: string}
+        nombre: {type: string}
+        descripcion: {type: [string, "null"]}
+        es_sistema: {type: boolean}
+        permisos:
+          type: array
+          items: {type: string}
+        total_usuarios: {type: integer}
+    RespuestaPermisoCatalogo:
+      type: object
+      required: [codigo, accion, reservado]
+      properties:
+        codigo: {type: string}
+        accion: {type: string}
+        reservado: {type: boolean}
+    RespuestaFuncionalidadAcceso:
+      type: object
+      required: [codigo, nombre, permisos]
+      properties:
+        codigo: {type: string}
+        nombre: {type: string}
+        permisos:
+          type: array
+          items:
+            $ref: "#/components/schemas/RespuestaPermisoCatalogo"
+    SolicitudCrearUsuarioAcceso:
+      type: object
+      additionalProperties: false
+      required: [nombre_completo, correo, contrasena, perfil_ids]
+      properties:
+        nombre_completo: {type: string}
+        correo: {type: string, format: email}
+        contrasena: {type: string, minLength: 8}
+        perfil_ids:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+    SolicitudActualizarUsuarioAcceso:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre_completo: {type: string}
+        correo: {type: string, format: email}
+        activo: {type: boolean}
+        contrasena: {type: string, minLength: 8}
+    SolicitudReemplazarPerfilesUsuario:
+      type: object
+      additionalProperties: false
+      required: [perfil_ids]
+      properties:
+        perfil_ids:
+          type: array
+          items: {type: string, format: uuid}
+    SolicitudCrearPerfilAcceso:
+      type: object
+      additionalProperties: false
+      required: [nombre]
+      properties:
+        nombre: {type: string}
+        descripcion: {type: [string, "null"]}
+        permisos:
+          type: array
+          items: {type: string}
+    SolicitudActualizarPerfilAcceso:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre: {type: string}
+        descripcion: {type: [string, "null"]}
+    SolicitudReemplazarPermisosPerfil:
+      type: object
+      additionalProperties: false
+      required: [permisos]
+      properties:
+        permisos:
+          type: array
+          items: {type: string}
     SolicitudCrearEmpresa:
       type: object
       additionalProperties: false

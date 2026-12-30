@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from src.infrastructure.database.semillas.perfiles_accesos import sembrar_perfiles_accesos
 from src.infrastructure.database.sesion import obtener_fabrica_sesiones
 
 from scripts.crear_usuario_admin import crear_usuario_admin
@@ -61,6 +62,8 @@ async def sembrar_datos() -> None:
                 creados_t,
                 omitidos_t,
             )
+            await sembrar_perfiles_accesos(sesion)
+            logger.info("Catálogo y perfiles de accesos sembrados")
             if hay_credenciales_admin():
                 creado_admin = await crear_usuario_admin(sesion)
                 logger.info(

@@ -9,12 +9,13 @@ from src.application.dto.respuesta_empresa import RespuestaEmpresa
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.dto.solicitud_crear_empresa import SolicitudCrearEmpresa
 from src.application.services.servicio_empresas import ServicioEmpresas
+from src.domain.models.codigos_permiso import EMPRESAS_CREAR
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import (
-    obtener_servicio_empresas,
-    requerir_rol_escritor,
+from src.presentation.dependencies.autenticacion import (
+    obtener_usuario_actual,
+    requerir_permiso,
 )
+from src.presentation.dependencies.autoevaluacion import obtener_servicio_empresas
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
     401: {
@@ -35,7 +36,7 @@ router = APIRouter(prefix="/empresas", tags=["Empresas"])
         **RESPUESTAS_ERROR_COMUNES,
         403: {
             "model": RespuestaError,
-            "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+            "description": "Permiso insuficiente (ACCESO_DENEGADO)",
         },
         409: {
             "model": RespuestaError,
@@ -46,10 +47,10 @@ router = APIRouter(prefix="/empresas", tags=["Empresas"])
 )
 async def crear_empresa(
     solicitud: SolicitudCrearEmpresa,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(EMPRESAS_CREAR)),
     servicio: ServicioEmpresas = Depends(obtener_servicio_empresas),
 ) -> RespuestaEmpresa:
-    """Crea una empresa; exige rol ADMINISTRADOR o AUDITOR_SST."""
+    """Crea una empresa; exige el permiso `empresas.crear`."""
     return await servicio.crear(solicitud)
 
 
