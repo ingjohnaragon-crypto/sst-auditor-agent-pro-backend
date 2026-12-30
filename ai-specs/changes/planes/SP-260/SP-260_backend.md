@@ -36,7 +36,7 @@ La acción no es una fila de `actividades_cronograma`. No se agregan `origen`, `
 | Application | `respuesta_accion_mejora.py`, `mapper_accion_mejora.py`, `servicio_borrador_acciones.py` |
 | Presentation | `acciones_mejora_router.py`, `dependencies/autoevaluacion.py`, `routers/__init__.py` |
 | Docs | `ai-specs/specs/data-model.md`, `ai-specs/specs/api-spec.yml` |
-| Tests | `tests/unit/application/test_servicio_borrador_acciones.py`, `tests/integration/test_borrador_acciones.py` |
+| Tests | `tests/unit/application/test_servicio_borrador_acciones.py`, `tests/unit/infrastructure/test_repositorio_accion_mejora.py`, `tests/integration/test_borrador_acciones.py` |
 
 ### Mapeo de subtareas
 
@@ -63,13 +63,13 @@ Revisión escrita a mano, no autogenerate. `down_revision` es el head vigente. H
 Tabla `acciones_mejora`:
 
 - `id` UUID PK.
-- `plan_mejoramiento_id` UUID NOT NULL, FK a `planes_mejoramiento.id`, índice. Sin ON DELETE CASCADE.
-- `estandar_minimo_id` UUID NOT NULL, FK a `estandares_minimos.id`.
+- `plan_mejoramiento_id` UUID NOT NULL, FK a `planes_mejoramiento.id`, `ON DELETE CASCADE`, índice `ix_acciones_mejora_plan_id`.
+- `estandar_minimo_id` UUID NOT NULL, FK a `estandares_minimos.id`, sin cascada.
 - `ciclo_phva` VARCHAR(20) NOT NULL.
 - `responsable_sugerido` VARCHAR(150) NULL.
 - UNIQUE `(plan_mejoramiento_id, estandar_minimo_id)` con nombre `uq_acciones_mejora_plan_estandar`.
 
-`downgrade` quita el UNIQUE y la tabla. No tocar `evidencias` ni `actividades_cronograma`.
+`DELETE /api/v1/planes-mejora/{plan_id}` ya existe. El cronograma cae en cascada; el borrador tiene que caer igual, o PostgreSQL responde error de integridad. `downgrade` quita el índice y la tabla. No tocar `evidencias` ni `actividades_cronograma`.
 
 ### Paso 2: Dominio
 
@@ -82,14 +82,14 @@ No agregar métodos de edición. Esta historia no completa el responsable.
 
 ### Paso 3: ORM y puerto
 
-`AccionMejoraORM` en `accion_mejora_orm.py`. Exportarlo en `modelos/__init__.py` (orden alfabético, junto a `AccesoEvidenciaORM`) y en la lista de imports de `alembic/env.py`.
+`AccionMejoraORM` en `accion_mejora_orm.py`. La FK del plan lleva `ondelete="CASCADE"`. El índice se declara como `Index("ix_acciones_mejora_plan_id", "plan_mejoramiento_id")`, el mismo nombre que Alembic. No usar `index=True`: nombraría `ix_acciones_mejora_plan_mejoramiento_id`. Exportarlo en `modelos/__init__.py` (orden alfabético, junto a `AccesoEvidenciaORM`) y en la lista de imports de `alembic/env.py`.
 
 `RepositorioAccionMejora`:
 
 - `listar_por_plan(plan_id) -> list[AccionMejora]`
 - `guardar(accion) -> AccionMejora`
 
-`guardar` inserta. Si `IntegrityError` menciona `uq_acciones_mejora_plan_estandar` o `estandar_minimo_id`, recarga la fila existente y la devuelve. No es un 409: la generación es idempotente. No actualiza `responsable_sugerido` ni `ciclo_phva` de una fila ya guardada.
+`guardar` inserta dentro de `begin_nested()`. Si `IntegrityError` menciona `uq_acciones_mejora_plan_estandar` o `estandar_minimo_id`, recarga la fila existente y la devuelve. No es un 409: la generación es idempotente. No actualiza `responsable_sugerido` ni `ciclo_phva` de una fila ya guardada. El savepoint evita que el UNIQUE deje la transacción inutilizable.
 
 ### Paso 4: Servicio
 
@@ -106,7 +106,7 @@ No agregar métodos de edición. Esta historia no completa el responsable.
 
 `listar` hace los pasos 1 y 4 y arma la respuesta. No guarda.
 
-El orden de la lista es el numeral partido por `.` y comparado como enteros (`1.1.2` antes de `1.1.10`). Numeral y descripción salen del catálogo en el mapper, no de columnas de la acción.
+El orden de la lista parte el numeral por `.`. Un tramo de dígitos se compara como entero (`1.1.2` antes de `1.1.10`). Un tramo que no es numérico, como `INT-1` del catálogo de integración, se compara como texto. Numeral y descripción salen del catálogo en el mapper, no de columnas de la acción.
 
 ### Paso 5: DTO, mapper y router
 
@@ -139,10 +139,16 @@ Registrar ambos con `settings.api_prefix` en `routers/__init__.py`, después de 
 - `CONSULTA`: 200 en el GET y 403 `ACCESO_DENEGADO` en el POST.
 - Sin token: 401.
 - Plan desconocido: 404 `PLAN_MEJORA_NO_ENCONTRADO`.
+- Tras generar, `DELETE` del plan responde 204 y el GET de acciones responde 404 `PLAN_MEJORA_NO_ENCONTRADO`.
+
+`tests/unit/infrastructure/test_repositorio_accion_mejora.py`:
+
+- La FK del plan declara `ondelete="CASCADE"` y el índice se llama `ix_acciones_mejora_plan_id`.
+- Un segundo `guardar` del mismo plan y estándar devuelve la fila existente y conserva `responsable_sugerido`.
 
 ### Paso 7: Documentación
 
-En `data-model.md`, reemplazar el pendiente de `acciones_mejora` por las columnas de esta historia. Dejar escrito que `origen`, `tipo`, `fecha_limite`, `estado`, `responsable_id` y `evidencias.accion_mejora_id` siguen fuera.
+En `data-model.md`, reemplazar el pendiente de `acciones_mejora` por las columnas de esta historia, con `ON DELETE CASCADE` y el índice `ix_acciones_mejora_plan_id`. Dejar escrito que `origen`, `tipo`, `fecha_limite`, `estado`, `responsable_id` y `evidencias.accion_mejora_id` siguen fuera.
 
 En `api-spec.yml`, las dos rutas y `RespuestaAccionMejora`. Sin `minimum` ni campos de cronograma.
 
@@ -164,6 +170,8 @@ En `api-spec.yml`, las dos rutas y `RespuestaAccionMejora`. Sin `minimum` ni cam
 - [ ] El segundo POST no aumenta las acciones del mismo estándar
 - [ ] `CUMPLE` y `NO_APLICA` no aparecen en el borrador
 - [ ] `CONSULTA` recibe 403 solo en el POST
+- [ ] Borrar el plan después de generar el borrador responde 204 y el GET de acciones responde 404
+- [ ] El segundo `guardar` del repositorio conserva el responsable
 - [ ] Las pruebas del plan y del cronograma siguen en verde
 
 ## 6. Referencia de herramientas
@@ -197,7 +205,8 @@ Ninguna. No se agregan librerías.
 
 ## 9. Notas
 
-- Regenerar no actualiza ni borra. El UNIQUE es la red ante dos POST simultáneos.
+- Regenerar no actualiza ni borra. El UNIQUE, aislado con `begin_nested`, es la red ante dos POST simultáneos.
+- Borrar el plan borra el borrador por `ON DELETE CASCADE`. La FK al estándar no tiene cascada.
 - `responsable_sugerido` nace en `None`. No hay `PUT` en esta historia.
 - `CONSULTA` lee. No poner `requerir_rol_escritor` en el GET.
 - Commits en español, por ejemplo `feat(acciones): genera el borrador desde los incumplimientos`.
@@ -209,5 +218,6 @@ Ninguna. No se agregan librerías.
 - [ ] `CUMPLE` y `NO_APLICA` no generan acción
 - [ ] El segundo `generar` conserva la acción y su responsable
 - [ ] La migración no altera `evidencias`
+- [ ] La FK al plan tiene `ON DELETE CASCADE` en Alembic y en el ORM, con el índice `ix_acciones_mejora_plan_id`
 - [ ] OpenAPI lista el POST y el GET
 - [ ] `pytest` en verde y cobertura global ≥ 90 %

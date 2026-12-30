@@ -1,0 +1,263 @@
+# Ticket enriquecido: SP-248 — Asistencia para valoración del riesgo
+
+## Descripción original
+Traduce la asistencia del mockup a un flujo confirmado por el auditor. Los prompts de justificación, jerarquía de controles y cita del Decreto 1072 sirven de especificación. SP-148 y SP-192 siguen siendo la fuente de verdad de NP, NR y de la planilla. Fuera de alcance: el proxy Express del mockup, escribir ND, NE o NC sin confirmación, y estimar multas.
+
+## Descripción mejorada
+
+La épica agrega asistencia con un modelo de lenguaje para valorar peligros de la matriz GTC 45. El backend propone y el auditor decide. Nada entra en la matriz hasta que el auditor confirma y guarda por el API existente.
+
+El backend ofrece:
+
+- Una sugerencia de ND, NE y NC con justificación para un peligro persistido.
+- Una propuesta de controles según la jerarquía del Anexo B de `.sst-agent-document.md`, con una cita normativa, para una evaluación existente.
+- Una consulta normativa sobre el Decreto 1072 de 2015 y la Resolución 0312 de 2019, guardada por usuario y empresa.
+
+El llamado al modelo ocurre solo en el servidor, detrás de la sesión. Cada sugerencia aceptada deja un registro de quién la pidió y sobre qué peligro. La respuesta del modelo se valida en dominio antes de devolverla.
+
+En Angular, el auditor pide la sugerencia desde la matriz, revisa y edita los valores, y confirma. Tras guardar, NP, NR, interpretación y aceptabilidad son los que calcula el backend. El panel de consulta normativa muestra la respuesta junto con un aviso de que es apoyo y no reemplaza la calificación.
+
+El dominio GTC 45 (SP-148) y la planilla de la matriz (SP-192) siguen siendo la fuente de verdad. Mientras no exista la paramétrica con vigencia (SP-295), se valida contra `ND_VALIDOS`, `NE_VALIDOS` y `NC_VALIDOS` de `src/domain/models/gtc45.py`.
+
+Fuera de alcance: el proxy Express del mockup, escribir ND, NE o NC sin confirmación, estimar multas y modelar vigencias de la paramétrica.
+
+## Criterios de aceptación
+- [ ] La sugerencia de valoración devuelve ND, NE, NC, justificación y `requiere_confirmacion: true`, sin NP ni NR.
+- [ ] Un ND, NE o NC fuera de la paramétrica responde 422 `SUGERENCIA_INVALIDA`.
+- [ ] Pedir una sugerencia no crea ni modifica evaluaciones ni controles.
+- [ ] Sin Bearer las tres rutas responden 401. `CONSULTA` recibe 403 en las sugerencias y puede usar la consulta normativa.
+- [ ] Cada sugerencia aceptada registra usuario, empresa, peligro o evaluación y tipo.
+- [ ] La clave del modelo no aparece en logs, respuestas ni tablas.
+- [ ] Una cita fuera de la lista admitida se rechaza. Si falta la cita, se usa el Decreto 1072 de 2015.
+- [ ] Cancelar el diálogo en la matriz no guarda cambios. Confirmar guarda por el API actual y muestra NP y NR del backend.
+- [ ] La consulta normativa persiste pregunta y respuesta por usuario y empresa, incluye el aviso y no altera matriz ni diagnóstico.
+
+## Campos y endpoints
+
+Prefijo `/api/v1`. Todas las rutas exigen Bearer. Errores con el contrato `exito`, `codigo`, `mensaje`, `detalle`.
+
+Sugerencia de valoración (`ADMINISTRADOR`, `AUDITOR_SST`):
+
+- `POST /peligros/{peligro_id}/sugerencias/valoracion`, sin cuerpo.
+- 200: `nivel_deficiencia`, `nivel_exposicion`, `nivel_consecuencia`, `justificacion`, `requiere_confirmacion`.
+- Errores: 401, 403, 404 `PELIGRO_NO_ENCONTRADO`, 422 `SUGERENCIA_INVALIDA`, 503 `PROVEEDOR_MODELO_NO_DISPONIBLE`.
+
+Sugerencia de controles (`ADMINISTRADOR`, `AUDITOR_SST`):
+
+- `POST /evaluaciones-riesgo/{evaluacion_id}/sugerencias/controles`, sin cuerpo.
+- 200: `controles` (lista de `tipo` y `descripcion`), `cita` (`norma`, `articulo`, `texto`), `requiere_confirmacion`.
+- Errores: 401, 403, 404 `EVALUACION_NO_ENCONTRADA`, 422 `SUGERENCIA_INVALIDA`, 503.
+
+Consulta normativa (cualquier usuario autenticado):
+
+- `POST /empresas/{empresa_id}/consultas-normativas` con `pregunta` (1 a 4000 caracteres, sin campos extra).
+- 200: `respuesta`, `aviso`.
+- Errores: 401, 404 `EMPRESA_NO_ENCONTRADA`, 422, 503.
+
+Confirmación por rutas existentes:
+
+- `PUT /peligros/{peligro_id}/evaluacion`
+- `POST /evaluaciones-riesgo/{evaluacion_id}/controles`, una llamada por control confirmado.
+
+Valores admitidos:
+
+- ND: 10, 6, 2, 0. NE: 4, 3, 2, 1. NC: 100, 60, 25, 10.
+- `tipo`: `ELIMINACION`, `SUSTITUCION`, `INGENIERIA`, `ADMINISTRATIVO`, `EPP`.
+
+Persistencia:
+
+- `solicitudes_sugerencia`: `id`, `usuario_id`, `empresa_id`, `peligro_id` (nulo si se borra el peligro), `evaluacion_id` (opcional), `tipo` (`VALORACION` o `CONTROLES`), `fecha_creacion`.
+- `consultas_normativas`: `id`, `usuario_id`, `empresa_id`, `pregunta`, `respuesta`, `fecha_creacion`.
+
+Configuración: `MODELO_API_KEY`, `MODELO_BASE_URL`, `MODELO_NOMBRE`.
+
+## Archivos a crear o modificar
+- `src/domain/ports/proveedor_modelo.py` — Dominio — Crear
+- `src/domain/exceptions/asistencia_riesgo.py` — Dominio — Crear
+- `src/domain/services/validacion_sugerencia.py` — Dominio — Crear
+- `src/domain/models/solicitud_sugerencia.py`, `consulta_normativa.py`, `cita_normativa.py` — Dominio — Crear
+- `src/domain/repositories/repositorio_solicitud_sugerencia.py`, `repositorio_consulta_normativa.py` — Dominio — Crear
+- `src/application/dto/asistencia_riesgo.py` — Aplicación — Crear
+- `src/application/services/servicio_asistencia_riesgo.py`, `servicio_consulta_normativa.py`, `prompts_asistencia.py` — Aplicación — Crear
+- `src/infrastructure/modelo/proveedor_modelo_http.py`, `proveedor_modelo_memoria.py` — Infraestructura — Crear
+- `src/infrastructure/database/modelos/solicitud_sugerencia_orm.py`, `consulta_normativa_orm.py` — Infraestructura — Crear
+- `src/infrastructure/repositories/repositorio_solicitud_sugerencia_sqlalchemy.py`, `repositorio_consulta_normativa_sqlalchemy.py` — Infraestructura — Crear
+- `alembic/versions/f2a3b4c5d6e7_crear_tablas_asistencia_riesgo.py` — Infraestructura — Crear
+- `src/infrastructure/config/settings.py`, `src/infrastructure/database/modelos/__init__.py` — Infraestructura — Modificar
+- `src/presentation/routers/asistencia_riesgo_router.py`, `src/presentation/dependencies/asistencia_riesgo.py` — Presentación — Crear
+- `src/presentation/routers/__init__.py` — Presentación — Modificar
+- `tests/unit/` y `tests/integration/test_asistencia_riesgo.py` — Pruebas — Crear
+- `ai-specs/specs/api-spec.yml`, `ai-specs/specs/data-model.md`, `.env.example` — Documentación — Modificar
+- Frontend `src/app/features/matriz-riesgos/`: servicio de asistencia y diálogo de controles sugeridos — Crear
+- Frontend `src/app/features/matriz-riesgos/`: diálogo de evaluación y página de la matriz — Modificar
+- Frontend `src/app/features/consulta-normativa/` — Crear
+- Frontend `src/app/app.routes.ts` y barra lateral — Modificar
+
+## Casos de prueba unitarios
+- Sugerencia válida devuelve los niveles y no llama a guardar la evaluación.
+- ND = 7, valores no enteros, justificación vacía o JSON inválido se rechazan.
+- JSON envuelto en cercas markdown se interpreta en las sugerencias.
+- Tipo de control fuera de la jerarquía, norma desconocida o artículo inventado se rechazan.
+- Sin cita, se completa con el Decreto 1072 de 2015.
+- Peligro, evaluación o empresa inexistente responde 404.
+- Sin variables del modelo, con error del proveedor o con formato inesperado responde 503.
+- Un fallo del proveedor no deja la clave ni el header `Authorization` en los logs.
+- Integración HTTP: 401 sin Bearer, 403 para `CONSULTA` en sugerencias, y matriz sin cambios tras sugerir o consultar.
+- Frontend: pedir o cancelar no guarda; confirmar envía los valores editados; la consulta sin empresa no llama al API.
+
+## Requisitos no funcionales
+- La clave vive solo en variables de entorno del servidor. `.env.example` documenta los nombres sin valores.
+- Tiempo de espera de 20 segundos para el proveedor.
+- Los logs registran identificadores y tipo de solicitud. No se guarda el prompt ni el cuerpo crudo del proveedor.
+- El contexto enviado al modelo se limita a datos del peligro y de su evaluación, o a la pregunta de consulta.
+- Las pruebas usan un doble en memoria y `MockTransport`, sin red ni clave real.
+- Índices por `usuario_id` y `empresa_id` en ambas tablas.
+- Cobertura mínima del 90 % en backend y frontend.
+
+## Puntos de historia
+<!-- STORY_POINTS:28 -->
+**28** — suma de las cinco subtareas: contrato, proveedor con auditoría, controles y cita, confirmación en la matriz y consulta normativa.
+<!-- /STORY_POINTS -->
+
+## Subtareas
+
+<!-- SUBTASK:SP-277 -->
+### Subtarea: SP-277 — Definir el contrato de sugerencia de ND NE y NC
+
+#### Descripción original
+Historia base: SP-148. La sugerencia devuelve solo valores de la paramétrica vigente de GTC 45, más una justificación. No crea ni actualiza la evaluación. Criterios: un valor fuera de la vigencia activa se rechaza; la respuesta indica que falta confirmación del auditor.
+
+#### Descripción mejorada
+`POST /api/v1/peligros/{peligro_id}/sugerencias/valoracion`, protegido con `requerir_rol_escritor`.
+
+- `ServicioAsistenciaRiesgo.sugerir_valoracion` carga el peligro y su proceso, y arma el contexto con clasificación, descripción y efectos posibles.
+- `validar_sugerencia_valoracion` interpreta el JSON y exige enteros dentro de `ND_VALIDOS`, `NE_VALIDOS` y `NC_VALIDOS`, más una justificación no vacía.
+- La validación queda concentrada en `src/domain/services/validacion_sugerencia.py` para conectarla después a la vigencia activa de SP-295.
+- `RespuestaSugerenciaValoracion` incluye `requiere_confirmacion: true` y omite NP y NR.
+- El servicio no escribe en el repositorio de evaluaciones.
+
+#### Criterios de aceptación
+- [ ] Una respuesta válida del modelo devuelve 200 con los tres niveles, la justificación y `requiere_confirmacion: true`.
+- [ ] Un valor fuera de la paramétrica responde 422 `SUGERENCIA_INVALIDA`.
+- [ ] `GET /peligros/{id}/evaluacion` devuelve lo mismo antes y después de sugerir.
+- [ ] Un peligro inexistente responde 404.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — validación de dominio, DTO, servicio y ruta.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-277 -->
+
+<!-- SUBTASK:SP-278 -->
+### Subtarea: SP-278 — Alojar el proveedor del modelo detrás de la sesión
+
+#### Descripción original
+Historia base: SP-140. El llamado al modelo ocurre en el backend, con el usuario autenticado, sin exponer la clave al navegador y con registro de quién pidió la sugerencia y sobre qué peligro. Criterios: un request sin Bearer falla con 401; la clave no aparece en logs ni en la respuesta.
+
+#### Descripción mejorada
+- Puerto de dominio `ProveedorModelo.completar(instruccion, contexto)`.
+- `ProveedorModeloHttp` llama con `httpx` a `/chat/completions` de un proveedor compatible, con espera máxima de 20 segundos.
+- `obtener_proveedor_modelo` entrega el adaptador HTTP solo si existen `MODELO_API_KEY`, `MODELO_BASE_URL` y `MODELO_NOMBRE`. Si falta alguna, responde 503 sin salir a la red.
+- Fallos de red, estados de error y respuestas mal formadas se traducen a `ProveedorModeloNoDisponibleError` (503).
+- Tabla `solicitudes_sugerencia` creada con Alembic. Se registra cada sugerencia validada.
+- `ProveedorModeloMemoria` reemplaza al proveedor en las pruebas.
+
+#### Criterios de aceptación
+- [ ] Una petición sin Bearer responde 401 `TOKEN_INVALIDO`.
+- [ ] Ni los logs ni las respuestas de error contienen la clave.
+- [ ] Sin configuración o con el proveedor caído responde 503 `PROVEEDOR_MODELO_NO_DISPONIBLE`.
+- [ ] Cada sugerencia aceptada inserta una fila con usuario y peligro.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — puerto, adaptador HTTP, configuración, doble de pruebas y auditoría.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-278 -->
+
+<!-- SUBTASK:SP-279 -->
+### Subtarea: SP-279 — Sugerir controles y cita normativa por tipo de peligro
+
+#### Descripción original
+Historia base: SP-145. Para una evaluación existente, proponer medidas en la jerarquía ya modelada (eliminación, sustitución, ingeniería, administrativos, EPP) y la referencia normativa asociada a la categoría. La propuesta no se guarda hasta que el auditor cree los controles. Criterios: si la categoría no tiene norma específica, la cita por defecto es el Decreto 1072; no se inventan artículos fuera de la lista acordada.
+
+#### Descripción mejorada
+`POST /api/v1/evaluaciones-riesgo/{evaluacion_id}/sugerencias/controles`, protegido con `requerir_rol_escritor`.
+
+- El contexto incluye los datos del peligro y los niveles de la evaluación.
+- Se exige al menos un control, con `tipo` de `TipoControl` y descripción no vacía.
+- Lista admitida, tomada de la sección 5 de `.sst-agent-document.md`: Decreto 1072 de 2015, artículos `2.2.4.2.1.1`, `2.2.4.6.13`, `2.2.4.6.24`, `2.2.4.6.28`, `2.2.1.5.8` o sin artículo; y Resolución 312 de 2019.
+- Esa referencia no asigna una norma a cada clasificación de peligro. `cita_por_clasificacion` devuelve el Decreto 1072 de 2015 cuando el modelo omite la cita.
+- Los controles se persisten solo cuando el auditor usa `POST /evaluaciones-riesgo/{id}/controles`.
+
+#### Criterios de aceptación
+- [ ] La respuesta 200 trae controles, cita y `requiere_confirmacion: true`.
+- [ ] Si no llega cita, la respuesta usa el Decreto 1072 de 2015.
+- [ ] Una norma o un artículo fuera de la lista responde 422 `SUGERENCIA_INVALIDA`.
+- [ ] Después de sugerir no hay filas nuevas de controles.
+- [ ] Una evaluación inexistente responde 404.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — catálogo de citas, validación de controles, servicio y ruta.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-279 -->
+
+<!-- SUBTASK:SP-280 -->
+### Subtarea: SP-280 — Confirmar la sugerencia en la planilla de matriz
+
+#### Descripción original
+Historia base: SP-192. En el formulario del peligro, el auditor puede pedir una sugerencia, ver ND, NE, NC y la justificación, editarlos y recién entonces guardar por la API actual de la matriz. Criterios: cerrar el diálogo sin confirmar no modifica la evaluación; al guardar, NP y NR mostrados son los que recalcula el backend.
+
+#### Descripción mejorada
+En `sst-auditor-agent-pro-frontend`, dentro de `src/app/features/matriz-riesgos/`:
+
+- `ServicioAsistenciaRiesgo` consume las dos rutas de sugerencia.
+- El diálogo de evaluación agrega «Pedir sugerencia» para roles de `ROLES_ESCRITURA_SST`. La respuesta llena ND, NE y NC, muestra la justificación y cambia el botón a «Confirmar y guardar».
+- Confirmar usa el `PUT` existente y la página recarga la matriz desde el API.
+- «Sugerir controles» aparece cuando hay evaluación. El diálogo muestra la cita y permite editar o excluir cada control antes de crearlos uno por uno.
+- Los errores se muestran con `app-alerta`.
+
+#### Criterios de aceptación
+- [ ] Pedir una sugerencia no guarda nada.
+- [ ] Cerrar o cancelar cualquiera de los dos diálogos deja la matriz intacta.
+- [ ] Confirmar envía los valores editados y la matriz muestra NP y NR del backend.
+- [ ] `CONSULTA` no ve las acciones de sugerencia.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — servicio HTTP, extensión del diálogo de evaluación, diálogo de controles y pruebas.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-280 -->
+
+<!-- SUBTASK:SP-281 -->
+### Subtarea: SP-281 — Consultar normatividad SST en un panel acotado
+
+#### Descripción original
+Historia base: SP-140. Panel de preguntas sobre Decreto 1072 y Resolución 0312, autenticado, que muestra la respuesta y deja claro que es apoyo y no reemplaza la calificación. Criterios: no escribe en la matriz ni en el diagnóstico; la conversación queda asociada al usuario y a la empresa activa.
+
+#### Descripción mejorada
+Backend:
+
+- `POST /api/v1/empresas/{empresa_id}/consultas-normativas` con `obtener_usuario_actual`.
+- La instrucción al modelo limita el tema al Decreto 1072 y la Resolución 0312 y prohíbe estimar multas.
+- `ServicioConsultaNormativa` guarda pregunta y respuesta en `consultas_normativas` con `usuario_id` y `empresa_id`.
+- El `aviso` es un texto fijo del dominio.
+
+Frontend:
+
+- Ruta `/consulta-normativa` y enlace «Consulta normativa» en la barra lateral.
+- Selector de empresa, campo de pregunta de hasta 4000 caracteres, respuesta y aviso.
+- Sin empresa, el formulario queda deshabilitado y no se envía la consulta.
+
+#### Criterios de aceptación
+- [ ] Cualquier usuario autenticado, incluido `CONSULTA`, recibe respuesta y aviso.
+- [ ] La consulta queda guardada con el usuario y la empresa.
+- [ ] La matriz y el diagnóstico no cambian.
+- [ ] Sin empresa seleccionada el panel no llama al API.
+- [ ] Los errores del API, incluido 503, se muestran en `app-alerta`.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — API y persistencia en backend, más página, servicio y navegación en frontend.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-281 -->
