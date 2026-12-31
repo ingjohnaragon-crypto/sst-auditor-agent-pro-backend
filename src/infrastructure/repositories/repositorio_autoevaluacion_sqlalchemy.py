@@ -12,6 +12,7 @@ from src.domain.models.autoevaluacion import (
     ResultadoCalificacion,
 )
 from src.domain.repositories.repositorio_autoevaluacion import RepositorioAutoevaluacion
+from src.infrastructure.database.mapa_vigencias import mapa_a_json, mapa_desde_json
 from src.infrastructure.database.modelos.autoevaluacion_orm import AutoevaluacionORM
 from src.infrastructure.database.modelos.calificacion_estandar_orm import (
     CalificacionEstandarORM,
@@ -34,6 +35,7 @@ class RepositorioAutoevaluacionSQLAlchemy(RepositorioAutoevaluacion):
                 fecha=autoevaluacion.fecha,
                 puntaje_total=autoevaluacion.puntaje_total,
                 requiere_plan_mejora=autoevaluacion.requiere_plan_mejora,
+                vigencias_res312=mapa_a_json(autoevaluacion.vigencias_res312),
             )
             self._sesion.add(fila)
         else:
@@ -42,6 +44,7 @@ class RepositorioAutoevaluacionSQLAlchemy(RepositorioAutoevaluacion):
             fila.fecha = autoevaluacion.fecha
             fila.puntaje_total = autoevaluacion.puntaje_total
             fila.requiere_plan_mejora = autoevaluacion.requiere_plan_mejora
+            fila.vigencias_res312 = mapa_a_json(autoevaluacion.vigencias_res312)
 
         self._sincronizar_calificaciones(fila, autoevaluacion)
         await self._sesion.flush()
@@ -123,6 +126,7 @@ class RepositorioAutoevaluacionSQLAlchemy(RepositorioAutoevaluacion):
             puntaje_total=fila.puntaje_total,
             requiere_plan_mejora=fila.requiere_plan_mejora,
             calificaciones=calificaciones,
+            vigencias_res312=mapa_desde_json(fila.vigencias_res312),
             fecha_creacion=fila.fecha_creacion,
             fecha_actualizacion=fila.fecha_actualizacion,
         )

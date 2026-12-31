@@ -56,6 +56,7 @@ class MapperMatrizRiesgo:
             nivel_riesgo=evaluacion.nivel_riesgo,
             interpretacion_nr=evaluacion.interpretacion_nr.value,
             aceptabilidad=evaluacion.aceptabilidad.value,
+            vigencias_gtc45=dict(evaluacion.vigencias_gtc45),
             fecha_creacion=evaluacion.fecha_creacion,
             fecha_actualizacion=evaluacion.fecha_actualizacion,
         )

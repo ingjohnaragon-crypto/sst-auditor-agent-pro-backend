@@ -10,6 +10,7 @@ from src.domain.repositories.repositorio_consulta_normativa import RepositorioCo
 from src.domain.repositories.repositorio_control_riesgo import RepositorioControlRiesgo
 from src.domain.repositories.repositorio_empresa import RepositorioEmpresa
 from src.domain.repositories.repositorio_evaluacion_riesgo import RepositorioEvaluacionRiesgo
+from src.domain.repositories.repositorio_parametro_normativo import RepositorioParametroNormativo
 from src.domain.repositories.repositorio_peligro import RepositorioPeligro
 from src.domain.repositories.repositorio_proceso_actividad import RepositorioProcesoActividad
 from src.domain.repositories.repositorio_solicitud_sugerencia import (
@@ -31,6 +32,7 @@ from src.presentation.dependencies.autoevaluacion import obtener_repositorio_emp
 from src.presentation.dependencies.matriz_riesgo import (
     obtener_repositorio_control,
     obtener_repositorio_evaluacion,
+    obtener_repositorio_parametro,
     obtener_repositorio_peligro,
     obtener_repositorio_proceso,
 )
@@ -65,6 +67,7 @@ def obtener_servicio_asistencia_riesgo(
         obtener_repositorio_solicitud_sugerencia
     ),
     proveedor_modelo: ProveedorModelo = Depends(obtener_proveedor_modelo),
+    repositorio_parametro: RepositorioParametroNormativo = Depends(obtener_repositorio_parametro),
 ) -> ServicioAsistenciaRiesgo:
     return ServicioAsistenciaRiesgo(
         repositorio_peligro=repositorio_peligro,
@@ -73,6 +76,7 @@ def obtener_servicio_asistencia_riesgo(
         repositorio_control=repositorio_control,
         repositorio_solicitud=repositorio_solicitud,
         proveedor_modelo=proveedor_modelo,
+        repositorio_parametro=repositorio_parametro,
     )
 
 

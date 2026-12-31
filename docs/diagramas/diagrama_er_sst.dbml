@@ -220,6 +220,38 @@ Table usuario_perfiles {
 }
 
 // ----------------------------------------------------------------------------
+// Paramétricas normativas (SP-295). Semilla GTC 45 en SP-296. Semilla Res. 0312 en SP-297.
+// ----------------------------------------------------------------------------
+
+Table parametros_normativos {
+  id                  uuid          [pk]
+  codigo              varchar(80)   [not null, unique, note: 'Forma norma.clave en minúsculas']
+  norma_origen        varchar(20)   [not null, note: 'GTC45 | RES312 | INDICADORES']
+  nombre              varchar(150)  [not null]
+  fecha_creacion      timestamptz   [not null, default: `now()`]
+  fecha_actualizacion timestamptz   [not null, default: `now()`]
+}
+
+Table vigencias_parametro {
+  id                  uuid          [pk]
+  parametro_id        uuid          [not null]
+  vigencia_desde      date          [not null]
+  vigencia_hasta      date          [note: 'NULL = vigencia abierta']
+  valor               jsonb         [not null]
+  publicada_por       uuid
+  publicada_en        timestamptz   [not null, default: `now()`]
+  usada               boolean       [not null, default: false]
+  fecha_creacion      timestamptz   [not null, default: `now()`]
+  fecha_actualizacion timestamptz   [not null, default: `now()`]
+
+  indexes {
+    (parametro_id, vigencia_desde) [unique]
+  }
+
+  Note: 'Una sola vigencia abierta por parámetro (índice único parcial). Intervalos del mismo parámetro no se solapan.'
+}
+
+// ----------------------------------------------------------------------------
 // Empresa y estándares mínimos (Res. 312 de 2019 — ciclo Planear/Verificar)
 // ----------------------------------------------------------------------------
 
@@ -255,6 +287,7 @@ Table autoevaluaciones {
   fecha                 date          [not null]
   puntaje_total         numeric(5,2)  [note: 'Suma de puntajes de las calificaciones; NULL mientras esté en curso']
   requiere_plan_mejora  boolean       [not null, default: false, note: 'DERIVADO: puntaje_total < 85. Obliga a plan de mejoramiento con reporte a la ARL']
+  vigencias_res312      jsonb         [not null, note: 'Mapa codigo → vigencia_id capturado al crear (SP-298)']
   fecha_creacion        timestamptz   [not null, default: `now()`]
   fecha_actualizacion   timestamptz   [not null, default: `now()`]
 
@@ -316,6 +349,7 @@ Table evaluaciones_riesgo {
   nivel_riesgo        integer               [not null, note: 'DERIVADO: NR = NP × NC (rango 0–4000; NR = 0 cuando ND = 0 — decisión D1, interpretación IV). Calculado en dominio, nunca aceptado del cliente']
   interpretacion_nr   interpretacion_nr     [not null]
   aceptabilidad       aceptabilidad_riesgo  [not null]
+  vigencias_gtc45     jsonb                 [not null, note: 'Mapa codigo → vigencia_id capturado al crear o recalcular (SP-298)']
   fecha_creacion      timestamptz           [not null, default: `now()`]
   fecha_actualizacion timestamptz           [not null, default: `now()`]
 
@@ -452,3 +486,7 @@ Ref: perfil_permisos.perfil_id > perfiles.id
 Ref: perfil_permisos.permiso_id > permisos.id
 Ref: usuario_perfiles.usuario_id > usuarios.id
 Ref: usuario_perfiles.perfil_id > perfiles.id
+
+// paramétricas (SP-295)
+Ref: vigencias_parametro.parametro_id > parametros_normativos.id
+Ref: vigencias_parametro.publicada_por > usuarios.id

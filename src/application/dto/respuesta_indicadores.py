@@ -68,6 +68,7 @@ class RespuestaPeriodoIndicador(RespuestaIndicadores):
     horas_trabajadas: Decimal
     periodos_transcurridos: int
     periodos_totales: int
+    vigencias_indicadores: dict[str, UUID] | None = None
     fecha_creacion: datetime
     fecha_actualizacion: datetime
 
@@ -93,6 +94,7 @@ class RespuestaPeriodoIndicador(RespuestaIndicadores):
             horas_trabajadas=periodo.horas_trabajadas,
             periodos_transcurridos=periodo.periodos_transcurridos,
             periodos_totales=periodo.periodos_totales,
+            vigencias_indicadores=periodo.vigencias_indicadores,
             fecha_creacion=periodo.fecha_creacion,
             fecha_actualizacion=periodo.fecha_actualizacion,
         )

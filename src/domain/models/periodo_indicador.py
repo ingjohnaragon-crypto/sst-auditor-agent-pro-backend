@@ -31,6 +31,7 @@ class PeriodoIndicador:
     meta_severidad: ResultadoMetaAnual
     fecha_creacion: datetime
     fecha_actualizacion: datetime
+    vigencias_indicadores: dict[str, UUID] | None = None
 
     @classmethod
     def crear(
@@ -51,6 +52,7 @@ class PeriodoIndicador:
         severidad_proyectada: Decimal,
         meta_frecuencia: ResultadoMetaAnual,
         meta_severidad: ResultadoMetaAnual,
+        vigencias_indicadores: dict[str, UUID] | None = None,
     ) -> "PeriodoIndicador":
         if mes < 1 or mes > 12:
             raise ValorEstadisticoInvalidoError("El campo mes debe estar entre 1 y 12")
@@ -76,4 +78,5 @@ class PeriodoIndicador:
             meta_severidad=meta_severidad,
             fecha_creacion=ahora,
             fecha_actualizacion=ahora,
+            vigencias_indicadores=dict(vigencias_indicadores) if vigencias_indicadores else None,
         )

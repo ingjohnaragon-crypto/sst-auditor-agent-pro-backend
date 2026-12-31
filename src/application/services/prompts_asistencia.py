@@ -1,5 +1,7 @@
 """Instrucciones del modelo para sugerencias y consulta normativa."""
 
+from src.domain.models.escalas_gtc45 import EscalasGtc45
+
 INSTRUCCION_VALORACION = (
     "Eres un asistente de SST. Sugiere ND, NE y NC de la GTC 45 para el peligro "
     "descrito. ND solo puede ser 10, 6, 2 o 0. NE solo 4, 3, 2 o 1. NC solo "
@@ -7,6 +9,21 @@ INSTRUCCION_VALORACION = (
     "con las claves nivel_deficiencia, nivel_exposicion, nivel_consecuencia y "
     "justificacion. Tipo de solicitud: valoracion."
 )
+
+
+def instruccion_valoracion(escalas: EscalasGtc45) -> str:
+    """Arma la instrucción con los conjuntos de la vigencia activa."""
+    nd = ", ".join(str(valor) for valor in sorted(escalas.nd, reverse=True))
+    ne = ", ".join(str(valor) for valor in sorted(escalas.ne, reverse=True))
+    nc = ", ".join(str(valor) for valor in sorted(escalas.nc, reverse=True))
+    return (
+        "Eres un asistente de SST. Sugiere ND, NE y NC de la GTC 45 para el peligro "
+        f"descrito. ND solo puede ser {nd}. NE solo {ne}. NC solo {nc}. "
+        "No calcules NP ni NR. Responde únicamente un objeto JSON "
+        "con las claves nivel_deficiencia, nivel_exposicion, nivel_consecuencia y "
+        "justificacion. Tipo de solicitud: valoracion."
+    )
+
 
 INSTRUCCION_CONTROLES = (
     "Eres un asistente de SST. Propón controles según la jerarquía: ELIMINACION, "

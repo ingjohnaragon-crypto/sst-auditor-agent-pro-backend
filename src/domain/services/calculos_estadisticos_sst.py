@@ -97,12 +97,18 @@ def comparar_meta_anual(
     valor_proyectado: Decimal,
     meta: Decimal,
     sentido: SentidoMeta,
+    sentidos_permitidos: frozenset[SentidoMeta] | None = None,
 ) -> ResultadoMetaAnual:
     """Compara un valor con una meta y calcula sus desviaciones."""
     validar_no_negativo(valor_proyectado, "valor_proyectado")
     validar_no_negativo(meta, "meta")
     if not isinstance(sentido, SentidoMeta):
         raise ValorEstadisticoInvalidoError("El campo sentido debe ser MINIMIZAR o MAXIMIZAR")
+    permitidos = sentidos_permitidos if sentidos_permitidos is not None else frozenset(SentidoMeta)
+    if sentido not in permitidos:
+        raise ValorEstadisticoInvalidoError(
+            "El campo sentido no está admitido por la vigencia de indicadores"
+        )
 
     diferencia = valor_proyectado - meta
     desviacion_absoluta = redondear_dos_decimales(diferencia)

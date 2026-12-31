@@ -2282,6 +2282,200 @@ paths:
         default:
           $ref: "#/components/responses/ErrorPorDefecto"
 
+  /api/v1/parametricas/vigentes/{norma}:
+    get:
+      summary: Lista las vigencias activas de una norma para cálculo o preview
+      description: >
+        No exige parametricas.ver. GTC45 requiere matriz_riesgos.ver, RES312
+        diagnostico.ver e INDICADORES indicadores.ver.
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: norma
+          in: path
+          required: true
+          schema: {type: string, enum: [GTC45, RES312, INDICADORES]}
+      responses:
+        "200":
+          description: Vigencias activas de la norma
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaVigenciaActiva"
+        "403":
+          description: ACCESO_DENEGADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/parametricas:
+    get:
+      summary: Lista parámetros normativos con su vigencia activa
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      responses:
+        "200":
+          description: Listado por norma y código
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaParametroNormativo"
+        "403":
+          description: ACCESO_DENEGADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/parametricas/{codigo}:
+    get:
+      summary: Devuelve un parámetro y su vigencia activa
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: {type: string, example: gtc45.nd}
+      responses:
+        "200":
+          description: Parámetro encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaParametroNormativo"
+        "404":
+          description: PARAMETRO_NO_ENCONTRADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/parametricas/{codigo}/vigencias:
+    get:
+      summary: Historial de vigencias del parámetro
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Vigencias ordenadas por fecha de inicio
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RespuestaVigenciaParametro"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+    post:
+      summary: Publica una vigencia nueva y cierra la abierta el día anterior
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SolicitudPublicarVigencia"
+      responses:
+        "201":
+          description: Vigencia publicada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaVigenciaParametro"
+        "403":
+          description: ACCESO_DENEGADO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "409":
+          description: VIGENCIA_SOLAPADA o VIGENCIA_ABIERTA_DUPLICADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        "422":
+          description: VALOR_PARAMETRO_INVALIDO o VIGENCIA_DESDE_INVALIDA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/parametricas/{codigo}/vigencias/{vigencia_id}:
+    get:
+      summary: Devuelve una vigencia del parámetro
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: {type: string}
+        - name: vigencia_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Vigencia encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaVigenciaParametro"
+        "404":
+          description: VIGENCIA_NO_ENCONTRADA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaError"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
+  /api/v1/parametricas/{codigo}/impacto:
+    get:
+      summary: Cuenta evaluaciones y períodos que conservarían la vigencia abierta
+      tags: [Paramétricas]
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        "200":
+          description: Conteos de impacto
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaImpactoVigencia"
+        default:
+          $ref: "#/components/responses/ErrorPorDefecto"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2693,6 +2887,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RespuestaCalificacionEstandar"
+        vigencias_res312:
+          type: object
+          additionalProperties: {type: string, format: uuid}
+          description: Mapa codigo → vigencia_id capturado al crear la autoevaluación
+        detalle_vigencias:
+          type: array
+          items:
+            $ref: "#/components/schemas/RespuestaVigenciaCongelada"
         fecha_creacion: {type: string, format: date-time}
         fecha_actualizacion: {type: string, format: date-time}
     RespuestaEstandarMinimo:
@@ -2739,7 +2941,10 @@ components:
             (p. ej. TABLA_7, TABLA_21, TABLA_60). Extensible vía JSON.
           example: TABLA_7
         puntaje_total: {type: string}
-        umbral_plan_mejora: {type: string, example: "85.00"}
+        umbral_plan_mejora:
+          type: string
+          example: "85.00"
+          description: Umbral de plan de mejora de la vigencia activa de res312.umbrales. Semilla 85.
         requiere_plan_mejora: {type: boolean}
         finalizada: {type: boolean}
         fases:
@@ -2806,9 +3011,15 @@ components:
       additionalProperties: false
       required: [nivel_deficiencia, nivel_exposicion, nivel_consecuencia]
       properties:
-        nivel_deficiencia: {type: integer, enum: [10, 6, 2, 0]}
-        nivel_exposicion: {type: integer, enum: [4, 3, 2, 1]}
-        nivel_consecuencia: {type: integer, enum: [100, 60, 25, 10]}
+        nivel_deficiencia:
+          type: integer
+          description: Entero validado contra la vigencia activa de gtc45.nd. Semilla {10, 6, 2, 0}.
+        nivel_exposicion:
+          type: integer
+          description: Entero validado contra la vigencia activa de gtc45.ne. Semilla {4, 3, 2, 1}.
+        nivel_consecuencia:
+          type: integer
+          description: Entero validado contra la vigencia activa de gtc45.nc. Semilla {100, 60, 25, 10}.
     RespuestaEvaluacionRiesgo:
       type: object
       required:
@@ -2833,8 +3044,24 @@ components:
         aceptabilidad:
           type: string
           enum: [NO_ACEPTABLE, ACEPTABLE_CON_CONTROL, MEJORABLE, ACEPTABLE]
+        vigencias_gtc45:
+          type: object
+          additionalProperties: {type: string, format: uuid}
+          description: Mapa codigo → vigencia_id capturado al crear o recalcular
+        detalle_vigencias:
+          type: array
+          items:
+            $ref: "#/components/schemas/RespuestaVigenciaCongelada"
         fecha_creacion: {type: string, format: date-time}
         fecha_actualizacion: {type: string, format: date-time}
+    RespuestaVigenciaCongelada:
+      type: object
+      required: [codigo, vigencia_id, vigencia_desde]
+      properties:
+        codigo: {type: string}
+        vigencia_id: {type: string, format: uuid}
+        vigencia_desde: {type: string, format: date}
+        vigencia_hasta: {type: string, format: date, nullable: true}
     SolicitudCrearControl:
       type: object
       additionalProperties: false
@@ -3030,6 +3257,11 @@ components:
             horas_trabajadas: {type: string}
             periodos_transcurridos: {type: integer}
             periodos_totales: {type: integer}
+            vigencias_indicadores:
+              type: object
+              additionalProperties: {type: string, format: uuid}
+              nullable: true
+              description: Mapa codigo → vigencia_id capturado al guardar el período
             fecha_creacion: {type: string, format: date-time}
             fecha_actualizacion: {type: string, format: date-time}
     RespuestaSugerenciaValoracion:
@@ -3041,9 +3273,15 @@ components:
         - justificacion
         - requiere_confirmacion
       properties:
-        nivel_deficiencia: {type: integer, enum: [10, 6, 2, 0]}
-        nivel_exposicion: {type: integer, enum: [4, 3, 2, 1]}
-        nivel_consecuencia: {type: integer, enum: [100, 60, 25, 10]}
+        nivel_deficiencia:
+          type: integer
+          description: Entero validado contra la vigencia activa de gtc45.nd. Semilla {10, 6, 2, 0}.
+        nivel_exposicion:
+          type: integer
+          description: Entero validado contra la vigencia activa de gtc45.ne. Semilla {4, 3, 2, 1}.
+        nivel_consecuencia:
+          type: integer
+          description: Entero validado contra la vigencia activa de gtc45.nc. Semilla {100, 60, 25, 10}.
         justificacion: {type: string}
         requiere_confirmacion: {type: boolean, enum: [true]}
     RespuestaSugerenciaControles:
@@ -3080,6 +3318,56 @@ components:
       properties:
         respuesta: {type: string}
         aviso: {type: string}
+    SolicitudPublicarVigencia:
+      type: object
+      required: [vigencia_desde, valor]
+      properties:
+        vigencia_desde:
+          type: string
+          format: date
+        valor: {}
+    RespuestaVigenciaParametro:
+      type: object
+      required: [id, parametro_id, codigo, vigencia_desde, valor, publicada_en, usada]
+      properties:
+        id: {type: string, format: uuid}
+        parametro_id: {type: string, format: uuid}
+        codigo: {type: string}
+        vigencia_desde: {type: string, format: date}
+        vigencia_hasta: {type: string, format: date, nullable: true}
+        valor: {}
+        publicada_por: {type: string, format: uuid, nullable: true}
+        publicada_en: {type: string, format: date-time}
+        usada: {type: boolean}
+    RespuestaParametroNormativo:
+      type: object
+      required: [id, codigo, norma_origen, nombre]
+      properties:
+        id: {type: string, format: uuid}
+        codigo: {type: string}
+        norma_origen: {type: string}
+        nombre: {type: string}
+        vigencia_activa:
+          $ref: "#/components/schemas/RespuestaVigenciaParametro"
+    RespuestaVigenciaActiva:
+      type: object
+      required: [codigo, norma_origen, vigencia_id, vigencia_desde, valor]
+      properties:
+        codigo: {type: string}
+        norma_origen: {type: string}
+        vigencia_id: {type: string, format: uuid}
+        vigencia_desde: {type: string, format: date}
+        vigencia_hasta: {type: string, format: date, nullable: true}
+        valor: {}
+    RespuestaImpactoVigencia:
+      type: object
+      required: [codigo, autoevaluaciones, evaluaciones_riesgo, periodos_indicador]
+      properties:
+        codigo: {type: string}
+        vigencia_id: {type: string, format: uuid, nullable: true}
+        autoevaluaciones: {type: integer}
+        evaluaciones_riesgo: {type: integer}
+        periodos_indicador: {type: integer}
     RespuestaError:
       type: object
       description: >

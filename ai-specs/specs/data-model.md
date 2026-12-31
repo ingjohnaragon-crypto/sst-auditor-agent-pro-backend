@@ -137,6 +137,7 @@ Solo `accesos.administrar` queda `reservado`.
 | `documentos` | `ver`, `editar`, `descargar` |
 | `indicadores` | `ver`, `crear` |
 | `consulta_normativa` | `ver` |
+| `parametricas` | `ver`, `publicar` |
 | `accesos` | `administrar` |
 
 ### Cómo agregar un módulo nuevo
@@ -146,6 +147,81 @@ Solo `accesos.administrar` queda `reservado`.
 3. Conceder todos esos permisos a `SUPERADMIN`.
 4. Indicar qué perfiles iniciales los reciben, solo si el perfil aún no tenía permisos propios.
 5. Declarar el permiso en cada endpoint nuevo. El frontend lee el `ver` para el menú.
+
+---
+
+## Modelo de paramétricas normativas (SP-295, SP-296, SP-297, SP-298, SP-299, SP-301)
+
+Parámetro con código estable y vigencias. SP-295 crea el modelo y la persistencia. SP-296 siembra GTC 45. SP-297 siembra la Resolución 0312 y hace que el motor lea la vigencia activa. SP-298 congela el mapa `{codigo: vigencia_id}` en cada evaluación. SP-301 siembra el factor y los sentidos de indicadores.
+
+Semilla GTC 45 (`alembic/versions/d6e7f8a9b0c1_sembrar_parametricas_gtc45.py` y `semilla_parametricas.py`):
+
+| Código | Valor inicial |
+|---|---|
+| `gtc45.nd` | `[10, 6, 2, 0]` (D1: Bajo = 0) |
+| `gtc45.ne` | `[4, 3, 2, 1]` |
+| `gtc45.nc` | `[100, 60, 25, 10]` |
+| `gtc45.bandas_np` | Muy Alto 24–40, Alto 10–20, Medio 6–8, Bajo 0–4 |
+| `gtc45.umbrales_nr` | I 600–4000, II 150–500, III 40–120, IV 0–20 y el mapa de aceptabilidad |
+
+La vigencia inicial abre el `2012-01-01`. Sembrar de nuevo no pisa una vigencia ya publicada. `scripts/datos/catalogos_gtc45.json` sigue alimentando `catalogos_referencia` y deja de ser fuente del cálculo. Si falta alguna fila, el motor usa las constantes actuales.
+
+`EvaluacionRiesgo.crear` / `recalcular` e `interpretar_nr` validan ND/NE/NC y los umbrales de NR contra esa vigencia. Al crear o recalcular se persiste `evaluaciones_riesgo.vigencias_gtc45`.
+
+Semilla Resolución 0312 (`alembic/versions/e7f8a9b0c1d2_sembrar_parametricas_res312.py`):
+
+| Código | Valor inicial |
+|---|---|
+| `res312.pesos` | numeral → `valor_porcentual` de los 60 ítems; suma 100 |
+| `res312.perfiles` | `TABLA_7`, `TABLA_21`, `TABLA_60` y `orden_fases_phva` |
+| `res312.umbrales` | crítico `< 60`, moderadamente aceptable `60–85`, aceptable `> 85`; `umbral_plan_mejora` = 85 |
+
+La vigencia inicial abre el `2019-01-01`. Al calificar, `CUMPLE` y `NO_APLICA` otorgan el peso de `res312.pesos`. `requiere_plan_mejora` = `puntaje_total < umbral_plan_mejora`. `GET .../cumplimiento-phva` devuelve ese umbral. `estandares_minimos.valor_porcentual` y `perfil_estandares_res312.json` quedan como catálogo o respaldo si falta la fila. El `lru_cache` del mapa de perfiles deja de ser la fuente.
+
+Al crear la autoevaluación se guarda `autoevaluaciones.vigencias_res312`. Calificar, finalizar y el cumplimiento PHVA usan ese mapa. Finalizar no lo sustituye. El detalle expone el mapa y las fechas de cada vigencia. El backfill asigna la vigencia de semilla a filas existentes y no recalcula puntajes ni NP/NR.
+
+Semilla indicadores (`alembic/versions/a9b0c1d2e3f4_sembrar_parametricas_indicadores.py`):
+
+| Código | Valor inicial |
+|---|---|
+| `indicadores.factor` | `240000` |
+| `indicadores.sentidos_meta` | `MINIMIZAR`, `MAXIMIZAR` |
+
+La vigencia inicial abre el `2015-05-26`. `ServicioIndicadoresSst` pasa el factor vigente a las fórmulas. Si no hay fila, usa 240000. `comparar_meta_anual` acepta solo los sentidos de la vigencia. Al guardar un período se persiste `vigencias_indicadores`. Las tasas guardadas no se recalculan. El cliente no envía el factor. El backfill de períodos existentes asigna el mapa de semilla y no recalcula tasas.
+
+Migración: `alembic/versions/f8a9b0c1d2e3_congelar_vigencias_evaluacion.py`.
+
+Publicar una vigencia (SP-299): insertar una vigencia nueva cierra la abierta el día anterior a `vigencia_desde`. No se edita el valor de una vigencia usada. El catálogo `parametricas` (`ver`, `publicar`) se inserta en `alembic/versions/b0c1d2e3f4a5_sembrar_catalogo_parametricas.py` y solo se concede a `SUPERADMIN`. `GET /api/v1/parametricas/vigentes/{norma}` usa el permiso `ver` del módulo que calcula.
+
+### `parametros_normativos`
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `id` | `UUID` | PK |
+| `codigo` | `VARCHAR(80)` | NOT NULL, UNIQUE, forma `norma.clave` en minúsculas |
+| `norma_origen` | `VARCHAR(20)` | NOT NULL (`GTC45` \| `RES312` \| `INDICADORES`) |
+| `nombre` | `VARCHAR(150)` | NOT NULL |
+| `fecha_creacion` / `fecha_actualizacion` | `TIMESTAMPTZ` | NOT NULL |
+
+Migración: `alembic/versions/c5d6e7f8a9b0_crear_tablas_parametricas.py`.
+
+### `vigencias_parametro`
+
+| Columna | Tipo | Restricciones |
+|---|---|---|
+| `id` | `UUID` | PK |
+| `parametro_id` | `UUID` | NOT NULL, FK → `parametros_normativos.id` |
+| `vigencia_desde` | `DATE` | NOT NULL |
+| `vigencia_hasta` | `DATE` | NULL = vigencia abierta |
+| `valor` | `JSONB` | NOT NULL |
+| `publicada_por` | `UUID` | NULL, FK → `usuarios.id` |
+| `publicada_en` | `TIMESTAMPTZ` | NOT NULL |
+| `usada` | `BOOLEAN` | NOT NULL, default `false`. Si es `true`, el valor no se edita |
+| `fecha_creacion` / `fecha_actualizacion` | `TIMESTAMPTZ` | NOT NULL |
+
+Único `(parametro_id, vigencia_desde)`. Índice único parcial: una sola fila con `vigencia_hasta` nula por parámetro. CHECK: `vigencia_hasta` nula o `>= vigencia_desde`.
+
+Invariantes de dominio: no hay intervalos solapados del mismo parámetro; publicar cierra la vigencia abierta el día anterior a la nueva `vigencia_desde`.
 
 ---
 
@@ -292,6 +368,7 @@ Unique: `(tipo, codigo)`.
 | `fecha` | `DATE` | NOT NULL |
 | `puntaje_total` | `NUMERIC(5,2)` | NULL mientras esté en curso |
 | `requiere_plan_mejora` | `BOOLEAN` | NOT NULL, **derivado**: `puntaje_total < 85` |
+| `vigencias_res312` | `JSONB` | NOT NULL, mapa `{codigo: vigencia_id}` capturado al crear |
 
 Puntaje total < 85 % obliga a plan de mejoramiento con reporte a la ARL
 (referencia §4).
@@ -341,6 +418,7 @@ Tabla intermedia **nombrada** de la relación N—N
 | `nivel_riesgo` | `INTEGER` | NOT NULL, **derivado**: `NR = NP × NC` (0–4000; `0` cuando ND = 0 — decisión D1) |
 | `interpretacion_nr` | `interpretacion_nr` | NOT NULL (I–IV; NR = 0 se interpreta como IV) |
 | `aceptabilidad` | `aceptabilidad_riesgo` | NOT NULL |
+| `vigencias_gtc45` | `JSONB` | NOT NULL, mapa `{codigo: vigencia_id}` capturado al crear o recalcular |
 
 Interpretación de NP: Muy Alto (24–40), Alto (10–20), Medio (6–8), Bajo (0–4;
 el `0` proviene de ND = 0, decisión D1).
@@ -549,6 +627,7 @@ Unicidad `(empresa_id, anio, mes)`.
 | `severidad_cumplida` | `BOOLEAN` | NOT NULL |
 | `desviacion_absoluta_severidad` | `NUMERIC(14,2)` | NOT NULL |
 | `desviacion_porcentual_severidad` | `NUMERIC(14,2)` | NULL si la meta es 0 |
+| `vigencias_indicadores` | `JSONB` | NULL si no hubo semilla; mapa `{codigo: vigencia_id}` capturado al guardar |
 | `fecha_creacion` | `TIMESTAMPTZ` | NOT NULL |
 | `fecha_actualizacion` | `TIMESTAMPTZ` | NOT NULL |
 

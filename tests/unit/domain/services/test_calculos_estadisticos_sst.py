@@ -314,6 +314,16 @@ def test_should_rechazar_meta_when_sentido_invalido() -> None:
         )
 
 
+def test_should_rechazar_sentido_when_fuera_de_vigencia() -> None:
+    with pytest.raises(ValorEstadisticoInvalidoError):
+        comparar_meta_anual(
+            Decimal("1"),
+            Decimal("1"),
+            SentidoMeta.MAXIMIZAR,
+            sentidos_permitidos=frozenset({SentidoMeta.MINIMIZAR}),
+        )
+
+
 def test_should_ser_inmutable_when_resultado_creado() -> None:
     resultado = comparar_meta_anual(
         Decimal("1"),

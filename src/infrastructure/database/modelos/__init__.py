@@ -24,6 +24,10 @@ from src.infrastructure.database.modelos.estandar_minimo_orm import EstandarMini
 from src.infrastructure.database.modelos.evaluacion_riesgo_orm import EvaluacionRiesgoORM
 from src.infrastructure.database.modelos.evidencia_orm import EvidenciaORM
 from src.infrastructure.database.modelos.mes_actividad_orm import MesActividadORM
+from src.infrastructure.database.modelos.parametricas_orm import (
+    ParametroNormativoORM,
+    VigenciaParametroORM,
+)
 from src.infrastructure.database.modelos.peligro_orm import PeligroORM
 from src.infrastructure.database.modelos.periodo_indicador_orm import PeriodoIndicadorORM
 from src.infrastructure.database.modelos.plan_mejoramiento_orm import PlanMejoramientoORM
@@ -56,6 +60,8 @@ __all__ = [
     "EvaluacionRiesgoORM",
     "EvidenciaORM",
     "MesActividadORM",
+    "ParametroNormativoORM",
+    "VigenciaParametroORM",
     "PeligroORM",
     "PeriodoIndicadorORM",
     "PlanMejoramientoORM",

@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.application.dto.respuesta_vigencia_congelada import RespuestaVigenciaCongelada
+
 ClasificacionLiteral = Literal[
     "BIOLOGICO",
     "FISICO",
@@ -103,6 +105,8 @@ class RespuestaEvaluacionRiesgo(BaseModel):
     nivel_riesgo: int
     interpretacion_nr: InterpretacionLiteral
     aceptabilidad: AceptabilidadLiteral
+    vigencias_gtc45: dict[str, UUID] = Field(default_factory=dict)
+    detalle_vigencias: list[RespuestaVigenciaCongelada] = Field(default_factory=list)
     fecha_creacion: datetime
     fecha_actualizacion: datetime
 

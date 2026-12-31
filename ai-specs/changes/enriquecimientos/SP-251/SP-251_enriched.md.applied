@@ -1,0 +1,361 @@
+# Ticket enriquecido: SP-251 — Paramétricas normativas
+
+## Descripción original
+Las escalas GTC 45, los pesos y umbrales de la Resolución 0312 y el factor de los indicadores están fijos en código y en semilla. Una ley o una guía nueva no debería exigir un cambio de código para mover una medición. Esta épica versiona esos valores con vigencia. Una evaluación ya cerrada conserva la versión con la que se calculó. Publicar una vigencia nueva queda reservada al perfil con permiso de paramétricas, asignable por el superadministrador.
+
+## Descripción mejorada
+La épica saca de las constantes y de los JSON de semilla los valores que hoy gobiernan la medición, y los guarda como parámetros con vigencia. El motor sigue calculando en el backend. El cliente no recalcula NP, NR ni el puntaje de la Resolución 0312.
+
+Hoy esos valores están fijos:
+
+- GTC 45: `ND_VALIDOS`, `NE_VALIDOS` y `NC_VALIDOS` en `src/domain/models/gtc45.py`; rangos de `interpretar_nr` en `evaluacion_riesgo.py`; aceptabilidad en `ACEPTABILIDAD_POR_INTERPRETACION`. El JSON `scripts/datos/catalogos_gtc45.json` solo alimenta `catalogos_referencia` y no entra al cálculo.
+- Resolución 0312: pesos en `estandares_minimos.valor_porcentual`; reglas de perfil en `scripts/datos/perfil_estandares_res312.json` (`TABLA_7`, `TABLA_21`, `TABLA_60`); umbral de plan de mejora `UMBRAL_PLAN_MEJORA = 85` en `autoevaluacion.py`. El ticket de SP-297 nombra el perfil 62; el catálogo y el motor actuales usan 60 ítems.
+- Indicadores: `FACTOR_NORMALIZACION_SST = 240000` y el enum `SentidoMeta` (`MINIMIZAR`, `MAXIMIZAR`) en `calculos_estadisticos_sst.py`. `ServicioIndicadoresSst` llama las fórmulas sin pasar el factor, así que usa el valor por defecto.
+
+Conceptos:
+
+- **Parámetro**: un código estable, por ejemplo `gtc45.nd`, con norma de origen y un valor JSON.
+- **Vigencia**: un intervalo `[vigencia_desde, vigencia_hasta]` de ese parámetro. `vigencia_hasta` nula significa vigencia abierta.
+- **Vigencia activa**: la única vigencia abierta de ese código, si la fecha de cálculo cae dentro del intervalo.
+- **Congelar**: la autoevaluación, la evaluación de riesgo o el período de indicadores guarda el identificador de la vigencia con la que se calculó.
+
+Reglas:
+
+- No hay dos vigencias solapadas del mismo código. Hay como máximo una vigencia abierta por código.
+- Una vigencia ya usada por una evaluación finalizada o por un período guardado no se edita. El cambio se publica como vigencia nueva y cierra la anterior en la fecha indicada.
+- Publicar una vigencia posterior no recalcula evaluaciones ya cerradas ni períodos ya guardados. El detalle muestra los valores persistidos y la vigencia con la que se calcularon.
+- Autoevaluación: al crear se captura la vigencia activa de la Resolución 0312. Calificar y finalizar usan esa vigencia, no una publicada después.
+- Evaluación de riesgo: al crear o recalcular se captura la vigencia activa de GTC 45. Publicar no reescribe filas existentes.
+- Período de indicadores: al guardar se captura la vigencia del factor. Los períodos ya guardados conservan sus tasas.
+- Si no hay fila de paramétrica, el cálculo usa los valores actuales (semilla y constantes). Las pruebas existentes siguen verdes con esos valores.
+- El permiso `parametricas.publicar` no es reservado: el superadministrador lo asigna desde perfiles. `SUPERADMIN` lo recibe en la migración del catálogo. Administrador, Auditor SST y Consulta no lo reciben por defecto.
+- Consultar la vigencia activa para calcular o para el preview de la matriz no exige `parametricas.ver`. Esa lectura va con el permiso `ver` del módulo que calcula.
+
+Orden de implementación: SP-295, SP-296, SP-297, SP-298, SP-299, SP-301 y SP-300. El modelo (SP-295) va primero. Los motores (SP-296, SP-297, SP-301) leen la vigencia. El congelado (SP-298) exige que esas vigencias existan. El API de publicación (SP-299) va antes de la pantalla (SP-300).
+
+Fuera de alcance: reescribir las fórmulas NP = ND × NE y NR = NP × NC, cambiar la decisión D1 (ND Bajo = 0), versionar clasificaciones de peligro o tipos de control, bitácora consultable de publicaciones, y recálculo masivo de evaluaciones históricas.
+
+## Criterios de aceptación
+- [ ] Con la semilla actual, NP, NR y el puntaje de una evaluación nueva coinciden con el motor de hoy.
+- [ ] Cambiar el JSON o la constante de semilla, sin publicar vigencia, no altera el cálculo.
+- [ ] No se pueden solapar dos vigencias del mismo código ni dejar dos vigencias abiertas.
+- [ ] Una vigencia usada por una evaluación finalizada no admite edición de valores.
+- [ ] Publicar una vigencia posterior no cambia el puntaje, NP, NR ni las tasas ya persistidas.
+- [ ] Reabrir el detalle de una evaluación cerrada muestra los valores de su vigencia.
+- [ ] Solo un usuario con `parametricas.publicar` puede publicar. El superadministrador asigna ese permiso desde perfiles.
+- [ ] Sin fila de paramétrica, indicadores usa el factor 240000 y las pruebas de SP-247 siguen verdes.
+- [ ] El cliente no recalcula la Resolución 0312 ni NP/NR; lee escalas y umbrales del API.
+
+## Campos y endpoints
+Todas las rutas van bajo `/api/v1`. Errores con el contrato `RespuestaError`.
+
+Catálogo de permisos, agregado por migración de datos:
+
+- `parametricas`: `ver`, `publicar`.
+
+Lectura de vigencia activa, para motores y pantallas de cálculo. No exige `parametricas.ver`:
+
+- `GET /parametricas/vigentes/{norma}` con `norma` = `GTC45` | `RES312` | `INDICADORES`.
+- Permiso: `matriz_riesgos.ver` para `GTC45`, `diagnostico.ver` para `RES312`, `indicadores.ver` para `INDICADORES`.
+- 200: lista de `{ codigo, norma_origen, vigencia_id, vigencia_desde, vigencia_hasta, valor }`.
+
+Administración, con `parametricas.ver` o `parametricas.publicar` según la acción:
+
+- `GET /parametricas` → listado por norma, con vigencia activa. Permiso `parametricas.ver`.
+- `GET /parametricas/{codigo}` → parámetro y vigencia activa. Permiso `parametricas.ver`.
+- `GET /parametricas/{codigo}/vigencias` → historial. Permiso `parametricas.ver`.
+- `GET /parametricas/{codigo}/vigencias/{vigencia_id}` → una vigencia. Permiso `parametricas.ver`.
+- `GET /parametricas/{codigo}/impacto` → conteo de autoevaluaciones, evaluaciones de riesgo y períodos que quedarían en la vigencia anterior. Permiso `parametricas.ver`.
+- `POST /parametricas/{codigo}/vigencias` con `{ vigencia_desde, valor }` → 201. Cierra la vigencia abierta el día anterior a `vigencia_desde`. Permiso `parametricas.publicar`.
+
+Códigos iniciales y valor de semilla (igual al comportamiento actual):
+
+- `gtc45.nd`: `{10, 6, 2, 0}` (D1: Bajo = 0).
+- `gtc45.ne`: `{4, 3, 2, 1}`.
+- `gtc45.nc`: `{100, 60, 25, 10}`.
+- `gtc45.bandas_np`: Muy Alto 24–40, Alto 10–20, Medio 6–8, Bajo 0–4.
+- `gtc45.umbrales_nr`: I 600–4000, II 150–500, III 40–120, IV 0–20; aceptabilidad I `NO_ACEPTABLE`, II `ACEPTABLE_CON_CONTROL`, III `MEJORABLE`, IV `ACEPTABLE`.
+- `res312.pesos`: numeral → `valor_porcentual` de los 60 ítems; la suma sigue siendo 100.
+- `res312.perfiles`: el mapa actual `TABLA_7`, `TABLA_21`, `TABLA_60` con reglas y numerales no aplicables.
+- `res312.umbrales`: crítico `< 60`, moderadamente aceptable `60–85`, aceptable `> 85`; `umbral_plan_mejora` = 85. `requiere_plan_mejora` sigue siendo `puntaje_total < umbral_plan_mejora`.
+- `indicadores.factor`: `240000`.
+- `indicadores.sentidos_meta`: `MINIMIZAR`, `MAXIMIZAR`.
+
+Persistencia. Tablas con `id` UUID y fechas de creación y actualización:
+
+- `parametros_normativos`: `codigo` único, `norma_origen`, `nombre`.
+- `vigencias_parametro`: `parametro_id`, `vigencia_desde`, `vigencia_hasta` nula si está abierta, `valor` JSONB, `publicada_por`, `publicada_en`. Único `(parametro_id, vigencia_desde)`.
+- `autoevaluaciones.vigencia_res312_id` FK a `vigencias_parametro`.
+- `evaluaciones_riesgo.vigencia_gtc45_id` FK a `vigencias_parametro`.
+- `periodos_indicador.vigencia_indicadores_id` FK a `vigencias_parametro`.
+
+Errores nuevos:
+
+- 404 `PARAMETRO_NO_ENCONTRADO`, `VIGENCIA_NO_ENCONTRADA`.
+- 409 `VIGENCIA_SOLAPADA`, `VIGENCIA_ABIERTA_DUPLICADA`, `VIGENCIA_EN_USO`.
+- 422 `VALOR_PARAMETRO_INVALIDO`, `VIGENCIA_DESDE_INVALIDA`.
+- 403 `ACCESO_DENEGADO` si falta el permiso.
+
+## Archivos a crear o modificar
+- `src/domain/models/parametro_normativo.py`, `vigencia_parametro.py` — Dominio — Crear
+- `src/domain/exceptions/parametricas.py` — Dominio — Crear
+- `src/domain/repositories/repositorio_parametro_normativo.py` — Dominio — Crear
+- `src/domain/models/gtc45.py`, `evaluacion_riesgo.py`, `autoevaluacion.py` — Dominio — Modificar
+- `src/domain/services/motor_calificacion_res312.py`, `calculos_estadisticos_sst.py`, `validacion_sugerencia.py` — Dominio — Modificar
+- `src/domain/models/codigos_permiso.py` — Dominio — Modificar
+- `src/application/dto/parametricas.py`, `src/application/mappers/mapper_parametricas.py` — Aplicación — Crear
+- `src/application/services/servicio_parametricas.py` — Aplicación — Crear
+- `src/application/services/servicio_autoevaluaciones.py`, `servicio_matriz_riesgo.py`, `servicio_indicadores_sst.py`, `servicio_asistencia_riesgo.py` — Aplicación — Modificar
+- `src/infrastructure/database/modelos/parametricas_orm.py` — Infraestructura — Crear
+- `src/infrastructure/repositories/repositorio_parametro_normativo_sqlalchemy.py` — Infraestructura — Crear
+- `src/infrastructure/database/modelos/autoevaluacion_orm.py`, `evaluacion_riesgo_orm.py`, `periodo_indicador_orm.py`, `__init__.py` — Infraestructura — Modificar
+- `src/infrastructure/database/semillas/catalogo_accesos.py`, `semilla_parametricas.py` — Infraestructura — Crear o modificar
+- `alembic/versions/` — tablas de paramétricas, FKs de congelado, catálogo `parametricas` y semilla de vigencias — Infraestructura — Crear
+- `src/presentation/routers/parametricas_router.py`, `src/presentation/dependencies/parametricas.py` — Presentación — Crear
+- `scripts/datos/catalogos_gtc45.json`, `perfil_estandares_res312.json`, `scripts/sembrar_datos.py` — Infraestructura — Modificar (la semilla publica la primera vigencia; deja de ser la fuente del cálculo)
+- `tests/unit/`, `tests/integration/` — Pruebas — Crear y modificar
+- `ai-specs/specs/api-spec.yml`, `ai-specs/specs/data-model.md`, `docs/diagramas/diagrama_er_sst.dbml` — Documentación — Modificar
+- Frontend `src/app/features/parametricas/` — Crear
+- Frontend `src/app/features/matriz-riesgos/servicios/servicio-calculo-riesgo-gtc45.ts`, `src/app/nucleo/auth/constantes-permisos.ts`, `src/app/app.routes.ts` — Modificar
+- Frontend `src/app/features/diagnostico/` e `indicadores/` para leer umbral y factor del API — Modificar
+
+## Casos de prueba unitarios
+- Dos vigencias del mismo código con intervalos cruzados se rechazan. Una segunda vigencia abierta se rechaza.
+- Publicar cierra la vigencia anterior el día previo a `vigencia_desde`.
+- Editar el valor de una vigencia usada por una autoevaluación finalizada lanza `VIGENCIA_EN_USO`.
+- Con la semilla, `EvaluacionRiesgo.crear(10, 4, 100)` sigue dando NP 40, NR 4000, interpretación I.
+- ND, NE o NC fuera de la vigencia activa se rechazan. Un valor admitido por una vigencia nueva se acepta solo en evaluaciones nuevas.
+- Autoevaluación nueva con pesos de semilla obtiene el mismo puntaje que el motor actual. Finalizar con umbral 85 marca plan de mejora igual que hoy.
+- Publicar pesos nuevos no cambia `puntaje_total` de una autoevaluación ya finalizada.
+- El detalle de esa autoevaluación expone `vigencia_res312_id` y el umbral de esa vigencia.
+- Indicadores sin fila de paramétrica usa 240000. Con vigencia de factor distinto, un cálculo nuevo usa el factor vigente y un período ya guardado no cambia.
+- `POST /parametricas/{codigo}/vigencias` sin `parametricas.publicar` responde 403. Con el permiso, 201.
+- `GET /parametricas/vigentes/GTC45` con `matriz_riesgos.ver` responde 200; sin ese permiso, 403.
+- Solape, vigencia abierta duplicada y valor inválido responden 409 o 422.
+- Frontend: sin `parametricas.ver` no aparece el menú y `/parametricas` redirige a `/acceso-denegado`. El preview de la matriz usa las escalas del API.
+
+## Requisitos no funcionales
+- El cálculo sigue en dominio. El frontend no reimplementa NP, NR ni el puntaje 0312.
+- Publicar una vigencia corre en una transacción: cierra la anterior e inserta la nueva, con bloqueo de las filas del parámetro.
+- Las vigencias activas se leen por petición; no hay caché de proceso que ignore una publicación reciente. El `lru_cache` actual de `cargar_mapa_perfil_estandares` deja de ser la fuente del motor.
+- Fechas de vigencia en calendario, sin hora. La zona de referencia es la de la evaluación (`fecha` de la autoevaluación o fecha de cálculo).
+- Los cambios de publicación se registran en el log con el identificador de quien publica, el código y el id de la vigencia.
+- Las migraciones tienen `downgrade`. El backfill asigna la vigencia de semilla a filas existentes y no recalcula puntajes ni NP/NR.
+- Cobertura mínima del 90 % en backend y frontend.
+- Permisos por código. Ningún router compara el nombre del perfil.
+
+## Puntos de historia
+<!-- STORY_POINTS:50 -->
+**50** — suma de las siete subtareas. Incluye modelo con vigencia, tres motores, congelado, API de publicación y pantalla.
+<!-- /STORY_POINTS -->
+
+## Subtareas
+
+<!-- SUBTASK:SP-295 -->
+### Subtarea: SP-295 — Modelar el parámetro normativo con vigencia
+
+#### Descripción original
+Historia base:  y . Parámetro con código, norma de origen, vigencia desde y hasta, y valor. No se edita una vigencia ya usada por una evaluación finalizada: el cambio se publica como vigencia nueva. Criterios: no hay dos vigencias solapadas del mismo código; la vigencia abierta es una sola.
+
+#### Descripción mejorada
+Crea el modelo, la persistencia y los repositorios. No expone todavía el API de publicación ni cambia los motores.
+
+- `ParametroNormativo`: `codigo` único en minúsculas y snake_case con punto (`gtc45.nd`), `norma_origen` (`GTC45`, `RES312`, `INDICADORES`), `nombre`.
+- `VigenciaParametro`: `parametro_id`, `vigencia_desde`, `vigencia_hasta` opcional, `valor` JSON, `publicada_por`, `publicada_en`.
+- Invariantes de dominio: `vigencia_desde` obligatoria; si hay `vigencia_hasta`, es posterior o igual a `vigencia_desde`; no hay solape con otra vigencia del mismo parámetro; como máximo una vigencia con `vigencia_hasta` nula.
+- `VigenciaParametro.esta_usada` es verdadero si alguna autoevaluación finalizada, evaluación de riesgo o período de indicadores la referencia. En ese estado, mutar `valor` lanza `VIGENCIA_EN_USO`.
+- Repositorio: obtener por código, listar por norma, obtener vigencia activa a una fecha, listar historial, guardar parámetro, publicar vigencia cerrando la anterior, marcar uso.
+- Migración Alembic con `downgrade`. Índices por `codigo` y por `(parametro_id, vigencia_desde)`.
+- Actualizar `data-model.md` y el DBML.
+
+#### Criterios de aceptación
+- [ ] La migración sube y baja correctamente.
+- [ ] No se persisten dos vigencias solapadas del mismo código.
+- [ ] Un parámetro no puede tener dos vigencias abiertas.
+- [ ] Mutar el valor de una vigencia marcada en uso lanza `VIGENCIA_EN_USO`.
+- [ ] El repositorio devuelve la vigencia activa para una fecha dada.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — dos tablas, invariantes de intervalo y repositorio.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-295 -->
+
+<!-- SUBTASK:SP-296 -->
+### Subtarea: SP-296 — Leer las escalas GTC 45 desde la paramétrica vigente
+
+#### Descripción original
+Historia base: . Semilla de ND, NE, NC, bandas de NP y umbrales de aceptabilidad de NR. El motor de  consulta la vigencia en lugar de constantes. Criterios: con la semilla actual, NP y NR de una evaluación nueva coinciden con los de hoy; cambiar la semilla sin publicar vigencia no altera el cálculo.
+
+#### Descripción mejorada
+Depende de SP-295. Publica la primera vigencia de `gtc45.nd`, `gtc45.ne`, `gtc45.nc`, `gtc45.bandas_np` y `gtc45.umbrales_nr` con los valores actuales, incluida la decisión D1.
+
+- `EvaluacionRiesgo.crear` y `recalcular` reciben las escalas y los umbrales de la vigencia activa. Dejan de importar `ND_VALIDOS`, `NE_VALIDOS` y `NC_VALIDOS` como fuente del cálculo.
+- `interpretar_nr` y `ACEPTABILIDAD_POR_INTERPRETACION` leen los rangos y el mapa de la vigencia.
+- `validar_sugerencia_valoracion` valida ND, NE y NC contra la misma vigencia.
+- Si no hay vigencia, el motor usa los valores actuales como respaldo, para no romper arranques sin semilla.
+- Sembrar de nuevo el JSON de catálogos no cambia una vigencia ya publicada.
+- El preview de la matriz en Angular deja las constantes de `servicio-calculo-riesgo-gtc45.ts` y pide `GET /parametricas/vigentes/GTC45`. NP y NR persistidos siguen saliendo del backend.
+- Las columnas `nivel_deficiencia`, `nivel_exposicion` y `nivel_consecuencia` siguen siendo enteros. Un valor nuevo de una vigencia posterior se valida en dominio, no con un enum cerrado de PostgreSQL si el esquema actual lo impide; documentar el cambio en `data-model.md`.
+
+#### Criterios de aceptación
+- [ ] Con la semilla, NP y NR de una evaluación nueva coinciden con los de hoy, incluido ND = 0 → NR = 0 → IV.
+- [ ] Cambiar `catalogos_gtc45.json` o las constantes, sin publicar vigencia, no altera el cálculo.
+- [ ] Un ND fuera de la vigencia activa responde el mismo error de dominio que hoy.
+- [ ] La sugerencia de valoración rechaza un ND, NE o NC que la vigencia no admite.
+- [ ] El preview de la matriz usa las escalas del API.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — semilla GTC 45, motor, validación de sugerencias y preview de la matriz.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-296 -->
+
+<!-- SUBTASK:SP-297 -->
+### Subtarea: SP-297 — Leer pesos y umbrales de la Resolución 0312 desde la paramétrica
+
+#### Descripción original
+Historia base:  y . Pesos de ítems, reglas de perfil 7, 21 y 62, y umbrales de valoración (crítico, moderadamente aceptable, aceptable) salen de la vigencia. Criterios: el puntaje de una autoevaluación nueva con la semilla actual coincide con el motor actual.
+
+#### Descripción mejorada
+Depende de SP-295. Publica la primera vigencia de `res312.pesos`, `res312.perfiles` y `res312.umbrales`.
+
+- El ticket nombra el perfil 62. El catálogo persistido y `TOTAL_ESTANDARES` usan 60 ítems (`TABLA_7`, `TABLA_21`, `TABLA_60`). Esta historia versiona ese mapa, no inventa un perfil 62.
+- Al calificar, el puntaje del ítem sale del peso de la vigencia capturada, no de una constante. `CUMPLE` y `NO_APLICA` otorgan ese peso; `NO_CUMPLE` otorga 0.
+- `resolver_perfil_estandares` y `numerales_no_aplican` leen el mapa de la vigencia. `cargar_mapa_perfil_estandares` deja de ser la fuente en caliente.
+- Umbrales de semilla: crítico menor que 60, moderadamente aceptable de 60 a 85, aceptable mayor que 85. `umbral_plan_mejora` = 85. `requiere_plan_mejora` sigue siendo `puntaje_total < umbral_plan_mejora`.
+- `GET .../cumplimiento-phva` devuelve `umbral_plan_mejora` de la vigencia de esa autoevaluación.
+- `estandares_minimos.valor_porcentual` puede seguir existiendo como catálogo de lectura; el motor de una evaluación nueva usa la vigencia.
+- Cambiar el JSON de perfiles o el 85 en código, sin publicar vigencia, no altera el puntaje ni el umbral.
+
+#### Criterios de aceptación
+- [ ] El puntaje de una autoevaluación nueva con la semilla actual coincide con el motor actual.
+- [ ] Los perfiles 7, 21 y 60 resuelven igual que hoy para tamaño y riesgo ARL.
+- [ ] Un puntaje menor que 85 sigue exigiendo plan de mejora.
+- [ ] Cambiar el JSON o `UMBRAL_PLAN_MEJORA` sin publicar vigencia no altera una evaluación nueva.
+- [ ] El cumplimiento PHVA expone el umbral de la vigencia usada.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — pesos, mapa de perfiles, umbrales y motor 0312.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-297 -->
+
+<!-- SUBTASK:SP-298 -->
+### Subtarea: SP-298 — Congelar la versión de paramétrica en cada evaluación
+
+#### Descripción original
+Historia base:  y . Al crear o finalizar, la autoevaluación y la evaluación de riesgo guardan el identificador de la vigencia usada. Criterios: publicar una vigencia posterior no recalcula evaluaciones ya cerradas; reabrir el detalle muestra los valores de su vigencia.
+
+#### Descripción mejorada
+Depende de SP-296 y SP-297.
+
+- Al crear la autoevaluación se guarda `vigencia_res312_id` de la vigencia activa. Calificar y finalizar usan esa vigencia. Finalizar no sustituye el identificador por una vigencia publicada después.
+- Al crear o recalcular una evaluación de riesgo se guarda `vigencia_gtc45_id`. Los derivados persistidos (NP, NR, interpretación, aceptabilidad) no se reescriben al publicar.
+- El detalle de autoevaluación y de matriz incluye el identificador y las fechas de la vigencia. Reabrir muestra puntaje, NP y NR persistidos, y las escalas o umbrales de esa vigencia.
+- Backfill: las filas existentes reciben la vigencia de semilla. No se recalcula ningún puntaje ni ningún NP/NR.
+- Una autoevaluación en curso conserva la vigencia capturada al crearla, aunque se publique otra mientras se califica.
+- Los PDF de evaluación inicial y el reporte ejecutivo siguen leyendo puntaje y derivados persistidos.
+
+#### Criterios de aceptación
+- [ ] Crear una autoevaluación persiste `vigencia_res312_id`.
+- [ ] Crear o recalcular una evaluación de riesgo persiste `vigencia_gtc45_id`.
+- [ ] Publicar una vigencia posterior no cambia `puntaje_total`, NP ni NR ya guardados.
+- [ ] El detalle de una evaluación cerrada muestra los valores de su vigencia.
+- [ ] El backfill no altera puntajes ni derivados existentes.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — FKs, captura al crear o finalizar, backfill y detalle.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-298 -->
+
+<!-- SUBTASK:SP-299 -->
+### Subtarea: SP-299 — Publicar una vigencia nueva sin tocar la anterior
+
+#### Descripción original
+Historia base: . API para consultar la vigencia activa y publicar la siguiente, cerrando la anterior en la fecha indicada. Solo el permiso de paramétricas puede publicar. Criterios: una vigencia en uso no admite edición de sus valores; el superadministrador asigna ese permiso desde perfiles.
+
+#### Descripción mejorada
+Depende de SP-295. Publica las rutas `/api/v1/parametricas` descritas en la épica.
+
+- Migración de datos: funcionalidad `parametricas` con `ver` y `publicar`; ambos permisos a `SUPERADMIN`. No se conceden por defecto a Administrador, Auditor SST ni Consulta.
+- `parametricas.publicar` no es reservado. El superadministrador lo asigna a otro perfil desde la pantalla de accesos de SP-250.
+- `GET` de administración exige `parametricas.ver`. `POST .../vigencias` exige `parametricas.publicar`.
+- `GET /parametricas/vigentes/{norma}` queda disponible para los módulos de cálculo con su permiso `ver`.
+- Publicar exige `vigencia_desde` posterior al `vigencia_desde` de la vigencia abierta, cierra esa vigencia el día anterior y guarda el valor nuevo. No hay `PATCH` de valores.
+- Si la vigencia abierta ya está en uso, igual se puede publicar la siguiente; lo prohibido es editar el valor de la vigencia usada.
+- `GET .../impacto` cuenta autoevaluaciones, evaluaciones de riesgo y períodos que conservarán la vigencia anterior.
+- Documentar las rutas en `api-spec.yml`.
+
+#### Criterios de aceptación
+- [ ] Un usuario sin `parametricas.publicar` recibe 403 al publicar.
+- [ ] El superadministrador puede asignar `parametricas.publicar` a un perfil desde accesos.
+- [ ] Publicar cierra la vigencia anterior y deja una sola vigencia abierta.
+- [ ] No existe endpoint para sobrescribir el valor de una vigencia ya publicada.
+- [ ] Una vigencia en uso no admite edición de sus valores.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — catálogo de permisos, API de consulta y publicación, impacto.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-299 -->
+
+<!-- SUBTASK:SP-300 -->
+### Subtarea: SP-300 — Crear la pantalla de paramétricas normativas
+
+#### Descripción original
+Historia base: . Listado de parámetros por norma, vigencia activa y formulario para publicar la siguiente vigencia. Visible solo con el permiso de paramétricas. Criterios: el usuario ve qué evaluaciones quedarían en la vigencia anterior; no puede sobrescribir un valor ya congelado.
+
+#### Descripción mejorada
+Depende de SP-299. Nuevo módulo `src/app/features/parametricas/` en la ruta `/parametricas`, protegida con `guardPermiso` y `parametricas.ver`. El enlace entra en `ENLACES_MENU`.
+
+- Listado agrupado por norma (`GTC45`, `RES312`, `INDICADORES`) con código, vigencia activa y fechas.
+- Detalle de la vigencia activa y del historial. Los valores se muestran en solo lectura.
+- Formulario para publicar la siguiente vigencia: fecha desde y editor del valor JSON acorde al código. Visible solo con `parametricas.publicar`.
+- Antes de confirmar, la pantalla pide `GET .../impacto` y muestra cuántas evaluaciones y períodos quedarían en la vigencia anterior.
+- No hay acción para editar una vigencia ya publicada. Un 409 `VIGENCIA_EN_USO` o `VIGENCIA_SOLAPADA` muestra el mensaje del API.
+- Reutilizar tabla, modal, botón y alerta de `src/app/shared`. Cada componente en su carpeta, `OnPush`.
+
+#### Criterios de aceptación
+- [ ] Sin `parametricas.ver` no aparece el enlace y `/parametricas` redirige a `/acceso-denegado`.
+- [ ] Con `parametricas.ver` y sin `parametricas.publicar` se consulta y no se publica.
+- [ ] El usuario ve cuántas evaluaciones quedarían en la vigencia anterior.
+- [ ] No hay control para sobrescribir un valor ya congelado.
+- [ ] Tras publicar, el listado muestra la nueva vigencia activa.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — listado, detalle, publicación e impacto, con guard de permiso.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-300 -->
+
+<!-- SUBTASK:SP-301 -->
+### Subtarea: SP-301 — Parametrizar el factor de indicadores SST
+
+#### Descripción original
+Historia base: . El factor 240000 y los sentidos de meta pasan a ser parámetros vigentes. Las funciones de dominio reciben el factor en lugar de leer la constante. Criterios: sin fila de paramétrica, el cálculo usa el factor actual; las pruebas de  siguen verdes con ese valor.
+
+#### Descripción mejorada
+Depende de SP-295. Publica la primera vigencia de `indicadores.factor` (`240000`) y `indicadores.sentidos_meta` (`MINIMIZAR`, `MAXIMIZAR`).
+
+- `calcular_tasa_frecuencia` y `calcular_tasa_severidad` siguen recibiendo `factor`. El valor por defecto 240000 solo aplica si el llamador no pasa factor y no hay vigencia.
+- `ServicioIndicadoresSst` lee el factor de la vigencia activa y lo pasa a las funciones. Deja de depender del default implícito.
+- `comparar_meta_anual` acepta solo los sentidos de la vigencia. Un sentido fuera de esa lista sigue siendo `VALOR_ESTADISTICO_INVALIDO`.
+- Al guardar un período se persiste `vigencia_indicadores_id`. Las tasas guardadas no se recalculan si cambia el factor.
+- El cliente no envía el factor. Sigue sin aparecer en el contrato de SP-247.
+- Las pruebas de `tests/unit/domain/services/test_calculos_estadisticos_sst.py` y de integración de SP-247 siguen verdes con 240000.
+- Sin fila de paramétrica, el cálculo usa 240000.
+
+#### Criterios de aceptación
+- [ ] Sin fila de paramétrica, frecuencia y severidad coinciden con el factor 240000.
+- [ ] Con vigencia publicada, el servicio pasa ese factor a las funciones de dominio.
+- [ ] Un período ya guardado no cambia si se publica un factor nuevo.
+- [ ] Un sentido de meta fuera de la vigencia responde 422 `VALOR_ESTADISTICO_INVALIDO`.
+- [ ] Las pruebas de SP-247 siguen verdes con el factor actual.
+
+#### Puntos de historia
+<!-- STORY_POINTS:5 -->
+**5** — vigencia del factor y sentidos, inyección en el servicio y congelado del período.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-301 -->

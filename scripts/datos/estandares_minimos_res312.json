@@ -1,5 +1,5 @@
 {
-  "fuente": "Resolucion 0312 de 2019 — Articulo 27 / Anexo Tecnico 1 (tabla de valores)",
+  "fuente": "Resolucion 0312 de 2019 — Articulo 27 / Anexo Tecnico 1 (tabla de valores). El calculo lee res312.pesos; este JSON alimenta el catalogo de lectura.",
   "version": "1.0.0",
   "tabla": 60,
   "items": [

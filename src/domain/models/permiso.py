@@ -21,6 +21,7 @@ class AccionPermiso(StrEnum):
     ELIMINAR = "eliminar"
     FINALIZAR = "finalizar"
     DESCARGAR = "descargar"
+    PUBLICAR = "publicar"
     ADMINISTRAR = "administrar"
 
 
