@@ -1,4 +1,4 @@
-"""Dependencias FastAPI de autoevaluación: repos, servicios y guard escritor."""
+"""Dependencias FastAPI de autoevaluación: repos y servicios."""
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,9 +10,7 @@ from src.application.services.servicio_autoevaluaciones import ServicioAutoevalu
 from src.application.services.servicio_borrador_acciones import ServicioBorradorAcciones
 from src.application.services.servicio_empresas import ServicioEmpresas
 from src.application.services.servicio_planes_mejora import ServicioPlanesMejora
-from src.domain.exceptions.autoevaluacion import AccesoDenegadoError
 from src.domain.models.perfil_estandares import MapaPerfilEstandares
-from src.domain.models.usuario import RolUsuario, Usuario
 from src.domain.repositories.repositorio_accion_mejora import RepositorioAccionMejora
 from src.domain.repositories.repositorio_autoevaluacion import RepositorioAutoevaluacion
 from src.domain.repositories.repositorio_empresa import RepositorioEmpresa
@@ -34,7 +32,6 @@ from src.infrastructure.repositories.repositorio_estandar_minimo_sqlalchemy impo
 from src.infrastructure.repositories.repositorio_plan_mejora_sqlalchemy import (
     RepositorioPlanMejoraSQLAlchemy,
 )
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
 
 
 def obtener_mapa_perfil_estandares() -> MapaPerfilEstandares:
@@ -131,12 +128,3 @@ def obtener_servicio_planes_mejora(
         repositorio_plan=repositorio_plan,
         repositorio_autoevaluacion=repositorio_autoevaluacion,
     )
-
-
-async def requerir_rol_escritor(
-    usuario: Usuario = Depends(obtener_usuario_actual),
-) -> Usuario:
-    """Exige rol distinto de CONSULTA; emite `ACCESO_DENEGADO` (403)."""
-    if usuario.rol == RolUsuario.CONSULTA:
-        raise AccesoDenegadoError()
-    return usuario

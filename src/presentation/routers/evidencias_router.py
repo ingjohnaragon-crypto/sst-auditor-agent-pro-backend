@@ -17,9 +17,14 @@ from src.application.services.servicio_carga_evidencia import (
 from src.application.services.servicio_descarga_evidencia import ServicioDescargaEvidencia
 from src.application.services.servicio_evidencias import ServicioEvidencias
 from src.domain.exceptions.autenticacion import TokenInvalidoException
+from src.domain.models.codigos_permiso import (
+    EVIDENCIAS_CREAR,
+    EVIDENCIAS_DESCARGAR,
+    EVIDENCIAS_ELIMINAR,
+    EVIDENCIAS_VER,
+)
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import requerir_rol_escritor
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.evidencia import (
     obtener_servicio_carga_evidencia,
     obtener_servicio_descarga_evidencia,
@@ -38,7 +43,7 @@ RESPUESTAS_ESCRITURA: dict[int | str, dict[str, object]] = {
     **RESPUESTAS_ERROR_COMUNES,
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
 }
 
@@ -70,7 +75,7 @@ router_descargas = APIRouter(prefix="/descargas", tags=["Evidencias"])
 async def cargar_archivo_evidencia(
     calificacion_id: UUID,
     archivo: UploadFile = File(...),
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(EVIDENCIAS_CREAR)),
     servicio: ServicioCargaEvidencia = Depends(obtener_servicio_carga_evidencia),
 ) -> RespuestaEvidencia:
     """Guarda el binario y los metadatos. El cliente no elige la ruta."""
@@ -102,7 +107,7 @@ async def cargar_archivo_evidencia(
 async def registrar_evidencia(
     calificacion_id: UUID,
     solicitud: SolicitudRegistrarEvidencia,
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(EVIDENCIAS_CREAR)),
     servicio: ServicioEvidencias = Depends(obtener_servicio_evidencias),
 ) -> RespuestaEvidencia:
     """Persiste metadatos. El binario no viaja en esta petición."""
@@ -126,7 +131,7 @@ async def registrar_evidencia(
 )
 async def listar_evidencias(
     calificacion_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(EVIDENCIAS_VER)),
     servicio: ServicioEvidencias = Depends(obtener_servicio_evidencias),
 ) -> list[RespuestaEvidencia]:
     """Solo filas con `activo=true`."""
@@ -151,7 +156,7 @@ async def listar_evidencias(
 )
 async def dar_de_baja_evidencia(
     id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(EVIDENCIAS_ELIMINAR)),
     servicio: ServicioEvidencias = Depends(obtener_servicio_evidencias),
 ) -> Response:
     """Marca `activo=false`. No borra la fila."""
@@ -174,7 +179,7 @@ async def dar_de_baja_evidencia(
 )
 async def emitir_enlace_descarga(
     id: UUID,
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(EVIDENCIAS_DESCARGAR)),
     servicio: ServicioDescargaEvidencia = Depends(obtener_servicio_descarga_evidencia),
 ) -> RespuestaEnlaceDescarga:
     """Devuelve una URL relativa con JWT `tipo=descarga`. No incluye el binario."""

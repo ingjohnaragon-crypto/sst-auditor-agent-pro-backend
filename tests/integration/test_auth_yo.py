@@ -43,6 +43,10 @@ async def test_should_devolver_perfil_when_bearer_valido(
     assert body["rol"] == "ADMINISTRADOR"
     assert "id" in body
     assert "hash_contrasena" not in body
+    assert [perfil["codigo"] for perfil in body["perfiles"]] == ["ADMINISTRADOR"]
+    assert "empresas.crear" in body["permisos"]
+    assert "accesos.administrar" not in body["permisos"]
+    assert body["permisos"] == sorted(body["permisos"])
 
 
 async def test_should_responder_401_when_sin_token(cliente_async: AsyncClient) -> None:

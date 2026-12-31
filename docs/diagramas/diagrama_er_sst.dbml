@@ -159,12 +159,64 @@ Table usuarios {
   nombre_completo     varchar(150)  [not null]
   correo              varchar(254)  [not null, unique, note: 'Almacenado en minúsculas']
   hash_contrasena     varchar(72)   [not null, note: 'Hash bcrypt (costo 12); nunca expuesto en respuestas']
-  rol                 varchar(30)   [not null, note: 'ADMINISTRADOR | AUDITOR_SST | CONSULTA (enum RolUsuario en dominio)']
+  rol                 varchar(30)   [note: 'Dato heredado; ADMINISTRADOR | AUDITOR_SST | CONSULTA; puede ser nulo']
   activo              boolean       [not null, default: true]
   fecha_creacion      timestamptz   [not null, default: `now()`]
   fecha_actualizacion timestamptz   [not null, default: `now()`]
 
-  Note: 'Entidad EXISTENTE (SP-140, migración a1b2c3d4e5f6) — se integra al diagrama tal cual, sin rediseñar. Participa como: evaluador (autoevaluaciones.usuario_id), cargador de evidencias (evidencias.usuario_id), auditor (auditorias.auditor_id) y responsable (acciones_mejora.responsable_id).'
+  Note: 'Entidad de SP-140. SP-288 hace rol opcional. El acceso efectivo sale de usuario_perfiles. Participa como: evaluador (autoevaluaciones.usuario_id), cargador de evidencias (evidencias.usuario_id), auditor (auditorias.auditor_id) y responsable (acciones_mejora.responsable_id).'
+}
+
+Table funcionalidades {
+  id                  uuid          [pk]
+  codigo              varchar(80)   [not null, unique]
+  nombre              varchar(150)  [not null]
+  orden               integer       [not null]
+  fecha_creacion      timestamptz   [not null, default: `now()`]
+  fecha_actualizacion timestamptz   [not null, default: `now()`]
+}
+
+Table permisos {
+  id                  uuid          [pk]
+  funcionalidad_id    uuid          [not null]
+  accion              varchar(30)   [not null]
+  codigo              varchar(120)  [not null, unique]
+  reservado           boolean       [not null, default: false]
+  fecha_creacion      timestamptz   [not null, default: `now()`]
+  fecha_actualizacion timestamptz   [not null, default: `now()`]
+
+  indexes {
+    (funcionalidad_id, accion) [unique]
+  }
+}
+
+Table perfiles {
+  id                  uuid          [pk]
+  codigo              varchar(80)   [not null, unique, note: 'Inmutable']
+  nombre              varchar(150)  [not null, note: 'Único sin distinguir mayúsculas']
+  descripcion         varchar(300)
+  es_sistema          boolean       [not null, default: false]
+  fecha_creacion      timestamptz   [not null, default: `now()`]
+  fecha_actualizacion timestamptz   [not null, default: `now()`]
+}
+
+Table perfil_permisos {
+  perfil_id           uuid          [not null]
+  permiso_id          uuid          [not null]
+
+  indexes {
+    (perfil_id, permiso_id) [pk]
+  }
+}
+
+Table usuario_perfiles {
+  usuario_id          uuid          [not null]
+  perfil_id           uuid          [not null]
+
+  indexes {
+    (usuario_id, perfil_id) [pk]
+    perfil_id
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -388,8 +440,15 @@ Ref: acciones_mejora.plan_mejoramiento_id > planes_mejoramiento.id
 Ref: evidencias.calificacion_estandar_id > calificaciones_estandar.id
 Ref: evidencias.accion_mejora_id > acciones_mejora.id
 
-// participación de usuarios (entidad existente, sin modificar)
+// participación de usuarios
 Ref: autoevaluaciones.usuario_id > usuarios.id
 Ref: evidencias.usuario_id > usuarios.id
 Ref: auditorias.auditor_id > usuarios.id
 Ref: acciones_mejora.responsable_id > usuarios.id
+
+// accesos (SP-288)
+Ref: permisos.funcionalidad_id > funcionalidades.id
+Ref: perfil_permisos.perfil_id > perfiles.id
+Ref: perfil_permisos.permiso_id > permisos.id
+Ref: usuario_perfiles.usuario_id > usuarios.id
+Ref: usuario_perfiles.perfil_id > perfiles.id

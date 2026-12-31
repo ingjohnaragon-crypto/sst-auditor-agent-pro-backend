@@ -21,9 +21,14 @@ from src.application.dto.matriz_riesgo import (
 )
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.services.servicio_matriz_riesgos import ServicioMatrizRiesgos
+from src.domain.models.codigos_permiso import (
+    MATRIZ_RIESGOS_CREAR,
+    MATRIZ_RIESGOS_EDITAR,
+    MATRIZ_RIESGOS_ELIMINAR,
+    MATRIZ_RIESGOS_VER,
+)
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import requerir_rol_escritor
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.matriz_riesgo import obtener_servicio_matriz_riesgos
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
@@ -33,7 +38,7 @@ RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
     },
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
     404: {"model": RespuestaError, "description": "Recurso no encontrado"},
     422: {"model": RespuestaError, "description": "Datos inválidos / VALOR_GTC_INVALIDO"},
@@ -50,7 +55,7 @@ router = APIRouter(tags=["Matriz de riesgos GTC 45"])
 )
 async def obtener_matriz(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaMatrizRiesgos:
     return await servicio.obtener_matriz(empresa_id)
@@ -63,7 +68,7 @@ async def obtener_matriz(
 )
 async def listar_procesos(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> list[RespuestaProcesoActividad]:
     return await servicio.listar_procesos(empresa_id)
@@ -78,7 +83,7 @@ async def listar_procesos(
 async def crear_proceso(
     empresa_id: UUID,
     solicitud: SolicitudCrearProcesoActividad,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_CREAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaProcesoActividad:
     return await servicio.crear_proceso(empresa_id, solicitud)
@@ -91,7 +96,7 @@ async def crear_proceso(
 )
 async def obtener_proceso(
     proceso_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaProcesoActividad:
     return await servicio.obtener_proceso(proceso_id)
@@ -105,7 +110,7 @@ async def obtener_proceso(
 async def actualizar_proceso(
     proceso_id: UUID,
     solicitud: SolicitudActualizarProcesoActividad,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_EDITAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaProcesoActividad:
     return await servicio.actualizar_proceso(proceso_id, solicitud)
@@ -118,7 +123,7 @@ async def actualizar_proceso(
 )
 async def eliminar_proceso(
     proceso_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_ELIMINAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> Response:
     await servicio.eliminar_proceso(proceso_id)
@@ -132,7 +137,7 @@ async def eliminar_proceso(
 )
 async def listar_peligros(
     proceso_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> list[RespuestaPeligro]:
     return await servicio.listar_peligros(proceso_id)
@@ -147,7 +152,7 @@ async def listar_peligros(
 async def crear_peligro(
     proceso_id: UUID,
     solicitud: SolicitudCrearPeligro,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_CREAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaPeligro:
     return await servicio.crear_peligro(proceso_id, solicitud)
@@ -160,7 +165,7 @@ async def crear_peligro(
 )
 async def obtener_peligro(
     peligro_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaPeligro:
     return await servicio.obtener_peligro(peligro_id)
@@ -174,7 +179,7 @@ async def obtener_peligro(
 async def actualizar_peligro(
     peligro_id: UUID,
     solicitud: SolicitudActualizarPeligro,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_EDITAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaPeligro:
     return await servicio.actualizar_peligro(peligro_id, solicitud)
@@ -187,7 +192,7 @@ async def actualizar_peligro(
 )
 async def eliminar_peligro(
     peligro_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_ELIMINAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> Response:
     await servicio.eliminar_peligro(peligro_id)
@@ -201,7 +206,7 @@ async def eliminar_peligro(
 )
 async def obtener_evaluacion(
     peligro_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaEvaluacionRiesgo:
     return await servicio.obtener_evaluacion(peligro_id)
@@ -216,7 +221,7 @@ async def upsert_evaluacion(
     peligro_id: UUID,
     solicitud: SolicitudUpsertEvaluacion,
     response: Response,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_EDITAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaEvaluacionRiesgo:
     resultado, creado = await servicio.upsert_evaluacion(peligro_id, solicitud)
@@ -231,7 +236,7 @@ async def upsert_evaluacion(
 )
 async def listar_controles(
     evaluacion_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_VER)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> list[RespuestaControlRiesgo]:
     return await servicio.listar_controles(evaluacion_id)
@@ -246,7 +251,7 @@ async def listar_controles(
 async def crear_control(
     evaluacion_id: UUID,
     solicitud: SolicitudCrearControl,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_CREAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaControlRiesgo:
     return await servicio.crear_control(evaluacion_id, solicitud)
@@ -260,7 +265,7 @@ async def crear_control(
 async def actualizar_control(
     control_id: UUID,
     solicitud: SolicitudActualizarControl,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_EDITAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> RespuestaControlRiesgo:
     return await servicio.actualizar_control(control_id, solicitud)
@@ -273,7 +278,7 @@ async def actualizar_control(
 )
 async def eliminar_control(
     control_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_ELIMINAR)),
     servicio: ServicioMatrizRiesgos = Depends(obtener_servicio_matriz_riesgos),
 ) -> Response:
     await servicio.eliminar_control(control_id)

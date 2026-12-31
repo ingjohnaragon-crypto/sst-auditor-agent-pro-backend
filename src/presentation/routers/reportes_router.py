@@ -13,8 +13,13 @@ from src.application.services.servicio_reporte_evaluacion_inicial import (
     ServicioReporteEvaluacionInicial,
 )
 from src.application.services.utilidades_pdf import sanitizar_nombre_descarga
+from src.domain.models.codigos_permiso import (
+    DIAGNOSTICO_DESCARGAR,
+    DOCUMENTOS_DESCARGAR,
+    INICIO_DESCARGAR,
+)
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
+from src.presentation.dependencies.autenticacion import requerir_permiso
 from src.presentation.dependencies.reporte_pdf import (
     obtener_servicio_acta_copasst,
     obtener_servicio_reporte_ejecutivo,
@@ -60,7 +65,7 @@ def _respuesta_pdf(contenido: bytes, nombre_archivo: str) -> Response:
 )
 async def descargar_reporte_evaluacion_inicial(
     autoevaluacion_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DIAGNOSTICO_DESCARGAR)),
     servicio: ServicioReporteEvaluacionInicial = Depends(
         obtener_servicio_reporte_evaluacion_inicial
     ),
@@ -79,7 +84,7 @@ async def descargar_reporte_evaluacion_inicial(
 )
 async def descargar_reporte_ejecutivo(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(INICIO_DESCARGAR)),
     servicio: ServicioReporteEjecutivo = Depends(obtener_servicio_reporte_ejecutivo),
 ) -> Response:
     """Incluye puntaje 0312 vigente y tabla GTC 45 persistida."""
@@ -96,7 +101,7 @@ async def descargar_reporte_ejecutivo(
 )
 async def descargar_acta_copasst(
     empresa_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(DOCUMENTOS_DESCARGAR)),
     servicio: ServicioActaCopasst = Depends(obtener_servicio_acta_copasst),
 ) -> Response:
     """Datos de empresa y firmas en blanco; no inventa nombres."""

@@ -8,12 +8,10 @@ from fastapi import status as http_status
 from src.application.dto.respuesta_accion_mejora import RespuestaAccionMejora
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.services.servicio_borrador_acciones import ServicioBorradorAcciones
+from src.domain.models.codigos_permiso import PLANES_MEJORA_CREAR, PLANES_MEJORA_VER
 from src.domain.models.usuario import Usuario
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import (
-    obtener_servicio_borrador_acciones,
-    requerir_rol_escritor,
-)
+from src.presentation.dependencies.autenticacion import requerir_permiso
+from src.presentation.dependencies.autoevaluacion import obtener_servicio_borrador_acciones
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
     401: {
@@ -26,7 +24,7 @@ RESPUESTAS_ESCRITURA: dict[int | str, dict[str, object]] = {
     **RESPUESTAS_ERROR_COMUNES,
     403: {
         "model": RespuestaError,
-        "description": "Rol CONSULTA sin permiso de escritura (ACCESO_DENEGADO)",
+        "description": "Permiso insuficiente (ACCESO_DENEGADO)",
     },
 }
 
@@ -50,7 +48,7 @@ router = APIRouter(prefix="/planes-mejora", tags=["Planes de mejora"])
 )
 async def generar_borrador(
     plan_id: UUID,
-    _escritor: Usuario = Depends(requerir_rol_escritor),
+    _escritor: Usuario = Depends(requerir_permiso(PLANES_MEJORA_CREAR)),
     servicio: ServicioBorradorAcciones = Depends(obtener_servicio_borrador_acciones),
 ) -> list[RespuestaAccionMejora]:
     """Crea una acción por cada NO_CUMPLE que aún no tenga una."""
@@ -72,7 +70,7 @@ async def generar_borrador(
 )
 async def listar_acciones(
     plan_id: UUID,
-    _usuario: Usuario = Depends(obtener_usuario_actual),
+    _usuario: Usuario = Depends(requerir_permiso(PLANES_MEJORA_VER)),
     servicio: ServicioBorradorAcciones = Depends(obtener_servicio_borrador_acciones),
 ) -> list[RespuestaAccionMejora]:
     """No vuelve a generar. CONSULTA puede leer."""

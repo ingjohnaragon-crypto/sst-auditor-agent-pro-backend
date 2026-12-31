@@ -18,7 +18,7 @@ class UsuarioORM(Base):
     nombre_completo: Mapped[str] = mapped_column(String(150), nullable=False)
     correo: Mapped[str] = mapped_column(String(254), nullable=False, unique=True, index=True)
     hash_contrasena: Mapped[str] = mapped_column(String(72), nullable=False)
-    rol: Mapped[str] = mapped_column(String(30), nullable=False)
+    rol: Mapped[str | None] = mapped_column(String(30), nullable=True)
     activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     fecha_creacion: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

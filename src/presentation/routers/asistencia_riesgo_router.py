@@ -13,17 +13,21 @@ from src.application.dto.asistencia_riesgo import (
 from src.application.dto.respuesta_error import RespuestaError
 from src.application.services.servicio_asistencia_riesgo import ServicioAsistenciaRiesgo
 from src.application.services.servicio_consulta_normativa import ServicioConsultaNormativa
+from src.domain.models.codigos_permiso import (
+    CONSULTA_NORMATIVA_VER,
+    MATRIZ_RIESGOS_CREAR,
+    MATRIZ_RIESGOS_EDITAR,
+)
 from src.domain.models.usuario import Usuario
 from src.presentation.dependencies.asistencia_riesgo import (
     obtener_servicio_asistencia_riesgo,
     obtener_servicio_consulta_normativa,
 )
-from src.presentation.dependencies.autenticacion import obtener_usuario_actual
-from src.presentation.dependencies.autoevaluacion import requerir_rol_escritor
+from src.presentation.dependencies.autenticacion import requerir_permiso
 
 RESPUESTAS_ERROR_COMUNES: dict[int | str, dict[str, object]] = {
     401: {"model": RespuestaError, "description": "Token inválido o ausente (TOKEN_INVALIDO)"},
-    403: {"model": RespuestaError, "description": "Rol CONSULTA sin permiso (ACCESO_DENEGADO)"},
+    403: {"model": RespuestaError, "description": "Permiso insuficiente (ACCESO_DENEGADO)"},
     404: {"model": RespuestaError, "description": "Recurso no encontrado"},
     422: {"model": RespuestaError, "description": "Sugerencia inválida (SUGERENCIA_INVALIDA)"},
     503: {
@@ -43,7 +47,7 @@ router = APIRouter(tags=["Asistencia para valoración del riesgo"])
 )
 async def sugerir_valoracion(
     peligro_id: UUID,
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_EDITAR)),
     servicio: ServicioAsistenciaRiesgo = Depends(obtener_servicio_asistencia_riesgo),
 ) -> RespuestaSugerenciaValoracion:
     return await servicio.sugerir_valoracion(escritor, peligro_id)
@@ -57,7 +61,7 @@ async def sugerir_valoracion(
 )
 async def sugerir_controles(
     evaluacion_id: UUID,
-    escritor: Usuario = Depends(requerir_rol_escritor),
+    escritor: Usuario = Depends(requerir_permiso(MATRIZ_RIESGOS_CREAR)),
     servicio: ServicioAsistenciaRiesgo = Depends(obtener_servicio_asistencia_riesgo),
 ) -> RespuestaSugerenciaControles:
     return await servicio.sugerir_controles(escritor, evaluacion_id)
@@ -77,7 +81,7 @@ async def sugerir_controles(
 async def consultar_normativa(
     empresa_id: UUID,
     solicitud: SolicitudConsultaNormativa,
-    usuario: Usuario = Depends(obtener_usuario_actual),
+    usuario: Usuario = Depends(requerir_permiso(CONSULTA_NORMATIVA_VER)),
     servicio: ServicioConsultaNormativa = Depends(obtener_servicio_consulta_normativa),
 ) -> RespuestaConsultaNormativa:
     return await servicio.consultar(usuario, empresa_id, solicitud)

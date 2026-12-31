@@ -7,9 +7,17 @@ from scripts.crear_usuario_admin import crear_usuario_admin, leer_credenciales_d
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
-from src.domain.models.usuario import RolUsuario
+from src.domain.models.perfil import CODIGO_PERFIL_SUPERADMIN
+from src.domain.models.usuario import RolUsuario, Usuario
 from src.infrastructure.database.base import Base
-from src.infrastructure.database.modelos.usuario_orm import UsuarioORM
+from src.infrastructure.database.modelos import (  # noqa: F401 — registra tablas
+    FuncionalidadORM,
+    PerfilORM,
+    PerfilPermisoORM,
+    PermisoORM,
+    UsuarioORM,
+    UsuarioPerfilORM,
+)
 from src.infrastructure.repositories.repositorio_usuario_sqlalchemy import (
     RepositorioUsuarioSQLAlchemy,
 )
@@ -48,6 +56,13 @@ async def test_should_crear_administrador_when_no_existe(
     assert usuario.activo is True
     # La contraseña jamás se persiste en claro.
     assert usuario.hash_contrasena != CONTRASENA_ADMIN
+    assert usuario.id is not None
+    perfiles = await RepositorioUsuarioSQLAlchemy(sesion).obtener_perfiles(usuario.id)
+    assert {perfil.codigo for perfil in perfiles} == {
+        "ADMINISTRADOR",
+        CODIGO_PERFIL_SUPERADMIN,
+    }
+    assert await RepositorioUsuarioSQLAlchemy(sesion).contar_superadmins_activos() == 1
 
 
 async def test_should_ser_idempotente_when_el_correo_ya_existe(
@@ -60,6 +75,23 @@ async def test_should_ser_idempotente_when_el_correo_ya_existe(
     assert segunda_ejecucion is False
     total = (await sesion.execute(select(func.count()).select_from(UsuarioORM))).scalar_one()
     assert total == 1
+
+
+async def test_should_fallar_when_admin_inicial_existe_inactivo(
+    sesion: AsyncSession, entorno_admin: None
+) -> None:
+    repositorio = RepositorioUsuarioSQLAlchemy(sesion)
+    inactivo = Usuario.crear(
+        nombre_completo="Administrador Inicial",
+        correo=CORREO_ADMIN,
+        hash_contrasena="$2b$12$hashalmacenado",
+        rol=RolUsuario.ADMINISTRADOR,
+    )
+    inactivo.activo = False
+    await repositorio.guardar(inactivo)
+
+    with pytest.raises(RuntimeError, match="inactivo"):
+        await crear_usuario_admin(sesion)
 
 
 def test_should_fallar_con_mensaje_claro_when_faltan_variables(

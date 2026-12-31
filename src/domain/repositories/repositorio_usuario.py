@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
+from src.domain.models.perfil import PerfilAsignado
 from src.domain.models.usuario import Usuario
 
 
@@ -24,3 +25,33 @@ class RepositorioUsuario(ABC):
     @abstractmethod
     async def existe_por_correo(self, correo: str) -> bool:
         """Indica si ya existe un usuario con el correo dado."""
+
+    @abstractmethod
+    async def listar(self) -> list[Usuario]:
+        """Lista usuarios ordenados por nombre completo."""
+
+    @abstractmethod
+    async def reemplazar_perfiles(self, usuario_id: UUID, perfil_ids: list[UUID]) -> None:
+        """Sustituye el conjunto de perfiles asignados al usuario."""
+
+    @abstractmethod
+    async def obtener_perfiles(self, usuario_id: UUID) -> list[PerfilAsignado]:
+        """Devuelve los perfiles asignados al usuario."""
+
+    @abstractmethod
+    async def obtener_permisos_efectivos(self, usuario_id: UUID) -> frozenset[str]:
+        """Devuelve la unión de permisos de todos los perfiles del usuario."""
+
+    @abstractmethod
+    async def obtener_acceso_sesion(
+        self, usuario_id: UUID
+    ) -> tuple[tuple[PerfilAsignado, ...], frozenset[str]]:
+        """Carga perfiles y permisos vigentes del usuario en una sola consulta."""
+
+    @abstractmethod
+    async def contar_superadmins_activos(self) -> int:
+        """Cuenta usuarios activos con el perfil SUPERADMIN."""
+
+    @abstractmethod
+    async def bloquear_superadmins_activos(self) -> list[UUID]:
+        """Bloquea y devuelve los ids de superadministradores activos."""

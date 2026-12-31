@@ -1,0 +1,371 @@
+# Ticket enriquecido: SP-250 — Roles perfiles y superadministrador
+
+## Descripción original
+SP-140 ya autentica con JWT y tres roles fijos (ADMINISTRADOR, AUDITOR_SST, CONSULTA). Esta épica permite administrar desde la aplicación qué perfil entra a cada funcionalidad, y crece cuando se lanza un módulo nuevo. El superadministrador es el único que gestiona usuarios, perfiles y permisos. Los tres roles actuales se conservan como perfiles sembrados para no romper el acceso de hoy.
+
+## Descripción mejorada
+La épica reemplaza la autorización por rol fijo por una autorización basada en permisos. El inicio de sesión con JWT de SP-140 se mantiene.
+
+Hoy el backend solo distingue entre lectura y escritura: `requerir_rol_escritor` rechaza a `CONSULTA`, y `ADMINISTRADOR` y `AUDITOR_SST` pueden hacer lo mismo. No existe API ni pantalla para gestionar usuarios.
+
+Conceptos:
+
+- **Funcionalidad**: un módulo con código estable, por ejemplo `diagnostico`.
+- **Permiso**: una acción sobre una funcionalidad, con código `<funcionalidad>.<accion>`, por ejemplo `diagnostico.editar`.
+- **Perfil**: un conjunto de permisos con nombre.
+- **Acceso efectivo**: la unión de los permisos de todos los perfiles del usuario. No hay permisos negativos.
+
+Reglas:
+
+- El backend autoriza cada endpoint por código de permiso. El frontend usa los mismos códigos solo para mostrar u ocultar menús y acciones.
+- Los permisos se leen de la base de datos en cada petición y no viajan dentro del JWT, de modo que un cambio aplica en la siguiente petición.
+- `accesos.administrar` pertenece exclusivamente al perfil de sistema `SUPERADMIN`. Ningún otro perfil puede recibirlo.
+- Siempre debe quedar al menos un usuario activo con el perfil `SUPERADMIN`.
+- El primer superadministrador es el usuario indicado en `ADMIN_INICIAL_CORREO`. Los demás administradores conservan el perfil Administrador.
+- Los usuarios no se borran físicamente porque están referenciados por autoevaluaciones, evidencias y consultas. Se desactivan.
+
+Orden de implementación: SP-288, SP-292, SP-289, SP-290, SP-291, SP-294 y SP-293. El catálogo (SP-292) va antes de la semilla de perfiles (SP-289), y la directiva y el guard de permisos (SP-294) van antes de la pantalla de accesos (SP-293).
+
+SP-289 y SP-290 se despliegan juntos. Entre el despliegue de SP-290 y el de SP-294, el backend mantiene el campo `rol` en `/auth/yo` para que el frontend actual siga funcionando.
+
+Fuera de alcance: restringir el acceso por empresa, recuperación de contraseña por correo, inicio de sesión con terceros, bitácora consultable de cambios de acceso y creación de funcionalidades desde la pantalla.
+
+## Criterios de aceptación
+- [ ] Un usuario puede tener varios perfiles y su acceso es la unión de los permisos.
+- [ ] Los usuarios existentes entran con su misma contraseña y conservan el acceso que tenían.
+- [ ] Ningún router ni servicio del backend decide el acceso comparando el nombre del rol.
+- [ ] Quitar un permiso a un perfil hace que el endpoint afectado responda 403 en la siguiente petición, con el mismo token.
+- [ ] Solo un superadministrador puede gestionar usuarios, perfiles y permisos.
+- [ ] No es posible desactivar ni quitar el perfil al último superadministrador activo.
+- [ ] La barra lateral, las rutas y los botones del frontend dependen de los códigos de permiso de la sesión.
+- [ ] Agregar un módulo nuevo requiere registrar su funcionalidad y sus permisos en la semilla, sin condicionales por rol.
+
+## Campos y endpoints
+Todas las rutas van bajo `/api/v1`.
+
+Catálogo de permisos:
+
+- `inicio`: `ver`, `descargar` (resumen ejecutivo y su reporte PDF).
+- `empresas`: `crear`.
+- `diagnostico`: `ver`, `crear`, `editar`, `finalizar`, `descargar`.
+- `evidencias`: `ver`, `crear`, `eliminar`, `descargar`.
+- `planes_mejora`: `ver`, `crear`, `editar`, `eliminar`.
+- `matriz_riesgos`: `ver`, `crear`, `editar`, `eliminar`.
+- `archivos`: `ver`, `crear`, `eliminar`, `descargar`.
+- `documentos`: `ver`, `editar`, `descargar`.
+- `indicadores`: `ver`, `crear`.
+- `consulta_normativa`: `ver`.
+- `accesos`: `administrar`.
+
+Sesión:
+
+- `GET /auth/yo` agrega `perfiles: [{ id, codigo, nombre }]` y `permisos: [codigo]`, ordenados alfabéticamente. Conserva `id`, `nombre_completo`, `correo` y `rol` (este último puede ser nulo).
+
+Administración, toda protegida con `accesos.administrar`:
+
+- `GET /accesos/funcionalidades` → `[{ codigo, nombre, permisos: [{ codigo, accion, reservado }] }]`.
+- `GET /accesos/usuarios` → lista de usuarios.
+- `POST /accesos/usuarios` con `{ nombre_completo, correo, contrasena, perfil_ids }` → 201.
+- `PATCH /accesos/usuarios/{id}` con `{ nombre_completo?, correo?, activo?, contrasena? }`.
+- `PUT /accesos/usuarios/{id}/perfiles` con `{ perfil_ids }`.
+- `GET /accesos/perfiles` → lista de perfiles.
+- `POST /accesos/perfiles` con `{ nombre, descripcion?, permisos: [codigo] }` → 201.
+- `PATCH /accesos/perfiles/{id}` con `{ nombre?, descripcion? }`.
+- `PUT /accesos/perfiles/{id}/permisos` con `{ permisos: [codigo] }`.
+- `DELETE /accesos/perfiles/{id}` → 204.
+
+Respuestas:
+
+- Usuario: `{ id, nombre_completo, correo, activo, perfiles: [{ id, codigo, nombre }], fecha_creacion }`.
+- Perfil: `{ id, codigo, nombre, descripcion, es_sistema, permisos: [codigo], total_usuarios }`.
+
+Errores, con el contrato actual `RespuestaError`:
+
+- 401 `TOKEN_INVALIDO` y 403 `ACCESO_DENEGADO`, ya existentes.
+- 404 `USUARIO_NO_ENCONTRADO`, `PERFIL_NO_ENCONTRADO`.
+- 409 `CORREO_DUPLICADO`, `PERFIL_DUPLICADO`, `PERFIL_EN_USO`, `PERFIL_DE_SISTEMA`, `ULTIMO_SUPERADMIN`.
+- 422 `PERMISO_DESCONOCIDO`, `PERMISO_RESERVADO`, `PERMISO_VER_REQUERIDO`.
+
+Persistencia. Todas las tablas llevan `id` UUID y fechas de creación y actualización, salvo las tablas puente, que usan clave compuesta:
+
+- `funcionalidades`: `codigo` único, `nombre`, `orden`.
+- `permisos`: `funcionalidad_id`, `accion`, `codigo` único, `reservado`. Único `(funcionalidad_id, accion)`.
+- `perfiles`: `codigo` único e inmutable, `nombre` único sin distinguir mayúsculas, `descripcion`, `es_sistema`.
+- `perfil_permisos`: `perfil_id` con cascada y `permiso_id`.
+- `usuario_perfiles`: `usuario_id` y `perfil_id` sin cascada, con índice por `perfil_id`.
+- `usuarios.rol` pasa a ser opcional y queda solo como dato heredado.
+
+## Archivos a crear o modificar
+- `src/domain/models/funcionalidad.py`, `permiso.py`, `perfil.py` — Dominio — Crear
+- `src/domain/models/usuario.py` — Dominio — Modificar
+- `src/domain/exceptions/accesos.py` — Dominio — Crear
+- `src/domain/repositories/repositorio_perfil.py`, `repositorio_permiso.py` — Dominio — Crear
+- `src/domain/repositories/repositorio_usuario.py` — Dominio — Modificar
+- `src/application/dto/accesos.py`, `src/application/mappers/mapper_accesos.py` — Aplicación — Crear
+- `src/application/services/servicio_gestion_usuarios.py`, `servicio_perfiles.py` — Aplicación — Crear
+- `src/application/dto/respuesta_usuario.py`, `src/application/mappers/mapper_usuario.py`, `src/application/services/servicio_descarga_evidencia.py` — Aplicación — Modificar
+- `src/infrastructure/database/modelos/accesos_orm.py`, `src/infrastructure/repositories/repositorio_perfil_sqlalchemy.py`, `repositorio_permiso_sqlalchemy.py` — Infraestructura — Crear
+- `src/infrastructure/database/modelos/usuario_orm.py`, `__init__.py`, `src/infrastructure/repositories/repositorio_usuario_sqlalchemy.py`, `src/infrastructure/security/tokens_jwt.py` — Infraestructura — Modificar
+- `alembic/versions/` — dos migraciones: tablas de accesos, y catálogo con perfiles y asignación de usuarios — Infraestructura — Crear
+- `src/infrastructure/database/semillas/catalogo_accesos.py` — Infraestructura — Crear
+- `scripts/crear_usuario_admin.py`, `scripts/sembrar_datos.py` — Infraestructura — Modificar
+- `src/presentation/routers/accesos_router.py`, `src/presentation/dependencies/accesos.py` — Presentación — Crear
+- `src/presentation/dependencies/autenticacion.py`, `autoevaluacion.py` y los routers protegidos de `src/presentation/routers/` — Presentación — Modificar
+- `tests/unit/`, `tests/integration/conftest.py` y nuevas pruebas de integración de accesos — Pruebas — Crear y modificar
+- `ai-specs/specs/api-spec.yml`, `ai-specs/specs/data-model.md`, `docs/diagramas/diagrama_er_sst.dbml` — Documentación — Modificar
+- Frontend `src/app/nucleo/auth/guard-permiso.ts`, `constantes-permisos.ts`, `src/app/shared/directivas/si-tiene-permiso.directive.ts` — Crear
+- Frontend `guard-roles.ts`, `constantes-roles.ts`, `datos-ruta-roles.ts`, `si-tiene-rol.directive.ts` — Eliminar
+- Frontend `src/app/app.routes.ts`, `src/app/layout/` y las páginas de `src/app/features/` que consultan el rol — Modificar
+- Frontend `src/app/features/accesos/` — Crear
+
+## Casos de prueba unitarios
+- La unión de permisos de dos perfiles no repite códigos. Un usuario sin perfiles no tiene permisos.
+- `SUPERADMIN` no se puede borrar ni modificar, y `accesos.administrar` no se asigna a otro perfil.
+- Asignar una acción sin el `ver` de su funcionalidad se rechaza.
+- Ejecutar la semilla dos veces no duplica filas ni restaura permisos que el superadministrador quitó.
+- Cada rol heredado recibe su perfil equivalente y el hash de la contraseña no cambia.
+- `requerir_permiso` deja pasar con el código y responde 403 sin él.
+- Un enlace de descarga de evidencia emitido antes de retirar el permiso responde 403 al canjearse.
+- Correo duplicado, perfil duplicado, perfil en uso y último superadministrador responden 409.
+- Usuario o perfil inexistente responde 404.
+- Integración: toda ruta de negocio declara un permiso del catálogo, salvo las excepciones documentadas.
+- Frontend: el guard redirige a `/acceso-denegado`, la directiva oculta el contenido y la matriz de permisos envía la selección correcta.
+
+## Requisitos no funcionales
+- Denegar por defecto: un endpoint de negocio sin permiso declarado hace fallar las pruebas.
+- Los permisos efectivos se cargan en una sola consulta por petición, sin caché entre peticiones.
+- Las contraseñas se reciben como `SecretStr`, respetan la longitud mínima actual y el máximo de 72 bytes de bcrypt, y se guardan con el hash existente. Ni la contraseña ni el hash aparecen en respuestas o logs.
+- La comprobación del último superadministrador bloquea las filas implicadas dentro de la transacción para resistir cambios simultáneos.
+- Los cambios de acceso se registran en el log con el identificador de quien los hace, la acción y el identificador afectado.
+- El primer superadministrador se define por variable de entorno. Ninguna migración contiene correos ni contraseñas.
+- Las migraciones tienen `downgrade`.
+- Cobertura mínima del 90 % en backend y frontend.
+
+## Puntos de historia
+<!-- STORY_POINTS:46 -->
+**46** — suma de las siete subtareas. Sube frente a los 37 iniciales porque desde entonces se lanzaron más módulos que hay que migrar en el API y en las pantallas.
+<!-- /STORY_POINTS -->
+
+## Subtareas
+
+<!-- SUBTASK:SP-288 -->
+### Subtarea: SP-288 — Modelar funcionalidades permisos y perfiles
+
+#### Descripción original
+Historia base: SP-140. Funcionalidad con código estable, permiso por acción (ver, crear, editar, eliminar, finalizar, descargar), perfil como conjunto de permisos y asignación de perfiles al usuario. El perfil SUPERADMIN es de sistema: no se puede borrar ni dejar sin el permiso de administrar accesos. Criterios: un usuario puede tener más de un perfil; el permiso efectivo es la unión de sus perfiles.
+
+#### Descripción mejorada
+Crea el modelo, la persistencia y los repositorios. No expone endpoints ni cambia la autorización vigente.
+
+- Acciones: `ver`, `crear`, `editar`, `eliminar`, `finalizar`, `descargar` y `administrar`. Esta última se reserva para `accesos.administrar`.
+- El código del permiso es `<funcionalidad>.<accion>`, en minúsculas y snake_case.
+- `Perfil.reemplazar_permisos` exige el `ver` de cada funcionalidad que lo tenga y rechaza permisos reservados en perfiles comunes.
+- Un perfil `es_sistema` no se edita, no cambia de permisos y no se borra.
+- `Usuario` incorpora `permisos` y `perfiles` de solo lectura, y el método `tiene_permiso(codigo)`.
+- `usuarios.rol` pasa a ser opcional. `TokensJWT` admite un rol nulo.
+- Repositorios: buscar y listar perfiles, guardar, borrar, contar usuarios de un perfil, reemplazar los perfiles de un usuario y obtener sus permisos efectivos.
+- Actualizar `data-model.md` y el DBML, que hasta ahora dejaban `usuarios` sin cambios.
+
+#### Criterios de aceptación
+- [ ] La migración sube y baja correctamente.
+- [ ] Un usuario con dos perfiles obtiene la unión de sus permisos.
+- [ ] Borrar o modificar un perfil de sistema lanza `PERFIL_DE_SISTEMA`.
+- [ ] Asignar un permiso reservado a un perfil común lanza `PERMISO_RESERVADO`.
+- [ ] Las pruebas de autenticación existentes siguen pasando.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — cinco tablas, reglas de dominio y repositorios.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-288 -->
+
+<!-- SUBTASK:SP-289 -->
+### Subtarea: SP-289 — Sembrar perfiles equivalentes a los roles actuales
+
+#### Descripción original
+Historia base: SP-140. Semilla de SUPERADMIN, Administrador, Auditor SST y Consulta, con los permisos que hoy están escritos en los guards. Cada usuario existente recibe el perfil que corresponde a su rol actual. Criterios: un auditor sigue pudiendo calificar y un usuario de consulta sigue sin escribir, sin cambiar su contraseña.
+
+#### Descripción mejorada
+Depende de SP-292. La semilla y la asignación van en la misma migración de datos del catálogo, para que ningún despliegue quede con usuarios sin perfil.
+
+Perfiles:
+
+- `SUPERADMIN` (Superadministrador): de sistema, con todos los permisos.
+- `ADMINISTRADOR` (Administrador) y `AUDITOR_SST` (Auditor SST): todos los permisos excepto `accesos.administrar`. Hoy ambos roles tienen el mismo acceso.
+- `CONSULTA` (Consulta): todos los `ver`, más `inicio.descargar`, `diagnostico.descargar`, `archivos.descargar` y `documentos.descargar`. No recibe `evidencias.descargar`, que hoy está restringido a escritores.
+
+Asignación:
+
+- Cada usuario recibe el perfil cuyo código coincide con su `rol`. No se toca `hash_contrasena`.
+- `scripts/crear_usuario_admin.py` asigna `SUPERADMIN` al usuario de `ADMIN_INICIAL_CORREO`, exista o se cree en ese momento, solo si no hay otro superadministrador activo.
+- Si ese usuario existe pero está inactivo, el script termina con error.
+- Los permisos iniciales de un perfil se asignan solo cuando el perfil se crea.
+- Los perfiles Administrador, Auditor SST y Consulta son editables.
+
+#### Criterios de aceptación
+- [ ] Tras migrar, cada usuario tiene el perfil equivalente a su rol y entra con la misma contraseña.
+- [ ] Auditor SST tiene `diagnostico.editar` y Consulta no tiene ningún permiso de escritura.
+- [ ] Repetir la semilla no duplica datos ni revierte cambios hechos a los perfiles.
+- [ ] Después de ejecutar `sembrar_datos` con `ADMIN_INICIAL_*` existe un superadministrador activo.
+
+#### Puntos de historia
+<!-- STORY_POINTS:3 -->
+**3** — semilla de perfiles, asignación de usuarios y ajuste del script de arranque.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-289 -->
+
+<!-- SUBTASK:SP-290 -->
+### Subtarea: SP-290 — Autorizar el API por código de permiso
+
+#### Descripción original
+Historia base: SP-140. Los routers dejan de preguntar por el nombre del rol y preguntan por el código de permiso. El JWT de SP-140 se mantiene; el token o la sesión resuelta incluyen los códigos vigentes. Criterios: quitar un permiso a un perfil corta el endpoint en el siguiente request; SUPERADMIN no queda bloqueado de la administración.
+
+#### Descripción mejorada
+`obtener_usuario_actual` carga los permisos vigentes desde la base de datos. `requerir_permiso(codigo)` reemplaza a `requerir_rol_escritor` y `requerir_roles`, y responde 403 `ACCESO_DENEGADO`.
+
+Asignación por endpoint:
+
+- Regla general: GET → `ver`, POST → `crear`, PUT y PATCH → `editar`, DELETE → `eliminar`.
+- `POST /autoevaluaciones/{id}/finalizar` → `diagnostico.finalizar`.
+- `GET /estandares-minimos` → `diagnostico.ver`; `GET /catalogo-documentos` → `documentos.ver`.
+- `POST /evidencias/{id}/enlace-descarga` y el canje en `GET /descargas/evidencias` → `evidencias.descargar`. El canje vuelve a comprobar el permiso.
+- `POST /peligros/{id}/sugerencias/valoracion` → `matriz_riesgos.editar`; `POST /evaluaciones-riesgo/{id}/sugerencias/controles` → `matriz_riesgos.crear`.
+- `POST .../indicadores/calcular` → `indicadores.crear`.
+- `POST .../documentos/{tipo_id}/archivo` → `documentos.editar`.
+- `POST .../consultas-normativas` → `consulta_normativa.ver`.
+- Descarga de archivos, documentos y reportes PDF → `descargar` de su funcionalidad. El reporte ejecutivo es de `inicio`, el de evaluación inicial de `diagnostico` y el acta COPASST de `documentos`.
+- `GET /empresas` y `GET /empresas/{id}` siguen abiertos a cualquier usuario autenticado porque todos los módulos usan el selector de empresa.
+
+`/auth/login`, `/auth/refresh`, `/health` y `/ping` no cambian. `/auth/yo` agrega `perfiles` y `permisos`. Las fixtures de integración siembran el catálogo y los perfiles.
+
+#### Criterios de aceptación
+- [ ] Las pruebas de integración existentes conservan sus resultados 200 y 403 para los tres roles.
+- [ ] Tras retirar un permiso, la siguiente petición con el mismo token responde 403.
+- [ ] Un usuario con `SUPERADMIN` siempre supera `requerir_permiso("accesos.administrar")`.
+- [ ] No quedan usos de `requerir_rol_escritor`, `requerir_roles` ni comparaciones con `RolUsuario` para autorizar.
+- [ ] Una prueba falla si una ruta de negocio no declara permiso y no está en la lista de excepciones.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — unos sesenta endpoints en catorce routers, canje de descargas y fixtures.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-290 -->
+
+<!-- SUBTASK:SP-291 -->
+### Subtarea: SP-291 — Publicar API de usuarios y perfiles
+
+#### Descripción original
+Historia base: SP-140. Alta y edición de usuarios, alta de perfiles y asignación de permisos. Solo el permiso de administrar accesos puede llamarlos. Criterios: un auditor recibe 403 al intentar crear un perfil; no se puede retirar el último superadministrador.
+
+#### Descripción mejorada
+Publica las rutas `/api/v1/accesos/*` descritas en la épica, todas con `accesos.administrar`.
+
+- El alta de usuario exige al menos un perfil y una contraseña inicial definida por el superadministrador. `PATCH` permite restablecerla.
+- Desactivar un usuario corta su acceso en la siguiente petición, como ya hace `obtener_usuario_actual`.
+- El `codigo` de un perfil nuevo se deriva del nombre y no cambia al renombrarlo.
+- Los `PUT` de perfiles y de permisos reemplazan el conjunto completo en una transacción.
+- Un perfil asignado a algún usuario no se puede borrar.
+- Quitar `SUPERADMIN` o desactivar al último superadministrador activo responde 409 `ULTIMO_SUPERADMIN`.
+- Listados sin paginación, ordenados por nombre.
+- Documentar las rutas en `api-spec.yml`.
+
+#### Criterios de aceptación
+- [ ] Un usuario con perfil Auditor SST o Administrador recibe 403 en todas las rutas `/accesos`.
+- [ ] Un usuario creado con esta API puede iniciar sesión y recibe los permisos de sus perfiles.
+- [ ] Retirar o desactivar al último superadministrador activo responde 409.
+- [ ] Editar o borrar `SUPERADMIN` responde 409 `PERFIL_DE_SISTEMA`.
+- [ ] Ninguna respuesta incluye la contraseña ni su hash.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — diez endpoints, dos servicios y protección del último superadministrador.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-291 -->
+
+<!-- SUBTASK:SP-292 -->
+### Subtarea: SP-292 — Registrar las funcionalidades ya lanzadas
+
+#### Descripción original
+Historia base: SP-189, SP-192 y SP-153. Catálogo inicial con inicio, diagnóstico, matriz de riesgos y evidencias, cada una con sus acciones. Criterios: el catálogo sale de semilla idempotente; una funcionalidad nueva se agrega con una fila, no con un condicional de rol en cada pantalla.
+
+#### Descripción mejorada
+Depende de SP-288. Además de las cuatro funcionalidades originales, registra las lanzadas después: empresas, planes de mejora, archivos, documentos, indicadores y consulta normativa, más `accesos`.
+
+- El catálogo vive en `src/infrastructure/database/semillas/catalogo_accesos.py` y los códigos se exponen como constantes en el dominio.
+- La carga es idempotente por `codigo`: inserta lo que falta y actualiza nombre y orden.
+- Solo `accesos.administrar` se marca como `reservado`.
+- Para un módulo futuro, una migración de datos agrega la funcionalidad y sus permisos, los concede a `SUPERADMIN` e indica qué perfiles iniciales los reciben.
+- Documentar ese procedimiento en `data-model.md`.
+
+#### Criterios de aceptación
+- [ ] El catálogo contiene las once funcionalidades con las acciones definidas en la épica.
+- [ ] Ejecutar la carga dos veces deja el mismo número de filas.
+- [ ] Cada constante de permiso del dominio existe en el catálogo.
+
+#### Puntos de historia
+<!-- STORY_POINTS:3 -->
+**3** — catálogo, carga idempotente y procedimiento de extensión.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-292 -->
+
+<!-- SUBTASK:SP-293 -->
+### Subtarea: SP-293 — Crear la pantalla de accesos del superadministrador
+
+#### Descripción original
+Historia base: SP-177 y SP-242. Ruta visible solo con el permiso de administrar accesos: usuarios, perfiles y matriz de permisos por funcionalidad. Criterios: un usuario sin ese permiso no ve el enlace ni puede abrir la ruta; al guardar un perfil, el menú de un usuario de ese perfil cambia en su siguiente carga de sesión.
+
+#### Descripción mejorada
+Depende de SP-291 y SP-294. Nuevo módulo `src/app/features/accesos/` en la ruta `/accesos`, protegida con `guardPermiso` y `accesos.administrar`.
+
+- **Usuarios**: tabla con nombre, correo, perfiles y estado. Formulario para crear y editar, asignar uno o varios perfiles, restablecer la contraseña y activar o desactivar.
+- **Perfiles**: lista con el número de usuarios. Permite crear, renombrar y eliminar.
+- **Matriz de permisos**: filas por funcionalidad y columnas por acción, generadas desde `GET /accesos/funcionalidades`. Marcar una acción marca también `ver`; desmarcar `ver` desmarca la fila. Los permisos reservados no se ofrecen.
+- `SUPERADMIN` se muestra en solo lectura.
+- Desactivar y eliminar piden confirmación. Los errores 409 y 422 muestran el mensaje del API.
+- Si el cambio afecta al usuario en sesión, se recarga `/auth/yo`.
+- Reutilizar tabla, modal, botón y alerta de `src/app/shared`.
+
+#### Criterios de aceptación
+- [ ] Sin `accesos.administrar` no aparece el enlace y `/accesos` redirige a `/acceso-denegado`.
+- [ ] Se puede crear un usuario, crear un perfil y asignarle permisos desde la pantalla.
+- [ ] Una funcionalidad nueva devuelta por el API aparece en la matriz sin cambiar el código.
+- [ ] Tras quitar un `ver` a un perfil, el módulo desaparece del menú de sus usuarios cuando recargan la sesión.
+- [ ] El intento de retirar al último superadministrador muestra el mensaje de error.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — gestión de usuarios, gestión de perfiles y matriz de permisos.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-293 -->
+
+<!-- SUBTASK:SP-294 -->
+### Subtarea: SP-294 — Mostrar menú y acciones según permisos
+
+#### Descripción original
+Historia base: SP-177. La barra lateral y los botones de escritura leen los códigos de permiso de la sesión, no el nombre ADMINISTRADOR o CONSULTA. Criterios: ocultar un permiso oculta el módulo; la directiva de rol actual queda reemplazada por una directiva de permiso.
+
+#### Descripción mejorada
+Depende de SP-290.
+
+- `UsuarioAutenticado` agrega `perfiles` y `permisos`. `ServicioAutenticacion.tienePermiso(codigo)` consulta ese conjunto.
+- `*appSiTienePermiso` reemplaza a `*appSiTieneRol`. `guardPermiso` lee `data.permiso` y reemplaza a `guardRoles`.
+- La barra lateral se genera desde una lista de entradas con ruta, etiqueta, icono y permiso.
+- Cada ruta exige el `ver` de su funcionalidad. Al entrar, el usuario va al primer módulo permitido o a `/acceso-denegado` si no tiene ninguno.
+- Cada botón usa el permiso de su acción. Las páginas que hoy tienen un único indicador de escritura lo separan por acción.
+- Las secciones que consultan otro módulo solo cargan con su permiso: autoevaluaciones y cumplimiento PHVA en inicio, evidencias en diagnóstico y enlaces entre módulos. El plan de mejora exige `planes_mejora.ver` y `diagnostico.ver`, porque la página lee la autoevaluación.
+- La cabecera y el inicio muestran los nombres de los perfiles.
+- Se retiran la ruta de demostración `/ejemplo-sensible` y su acceso en el inicio.
+- Actualizar los README de los módulos afectados.
+
+#### Criterios de aceptación
+- [ ] Sin el permiso `ver`, el módulo no aparece en el menú y su URL redirige a `/acceso-denegado`.
+- [ ] Un usuario con solo `matriz_riesgos.ver` y `matriz_riesgos.editar` puede editar, pero no ve crear ni eliminar.
+- [ ] Los tres perfiles sembrados ven las mismas opciones que antes, salvo la ruta de demostración.
+- [ ] Ningún componente compara nombres de rol.
+- [ ] Una página permitida no lanza peticiones a módulos para los que el usuario no tiene permiso.
+
+#### Puntos de historia
+<!-- STORY_POINTS:8 -->
+**8** — guard, directiva, menú y migración de una decena de componentes con sus pruebas.
+<!-- /STORY_POINTS -->
+<!-- /SUBTASK:SP-294 -->

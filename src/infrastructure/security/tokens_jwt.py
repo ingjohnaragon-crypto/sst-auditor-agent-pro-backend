@@ -27,12 +27,13 @@ class TokensJWT(ServicioTokens):
         ahora = datetime.now(UTC)
         claims: dict[str, object] = {
             "sub": str(usuario.id),
-            "rol": usuario.rol.value,
             "tipo": TIPO_TOKEN_ACCESO,
             "iat": ahora,
             "exp": ahora + self._expiracion_acceso,
             "jti": str(uuid4()),
         }
+        if usuario.rol is not None:
+            claims["rol"] = usuario.rol.value
         return jwt.encode(claims, self._secreto, algorithm=ALGORITMO_JWT)
 
     def emitir_token_refresco(self, usuario: Usuario) -> str:

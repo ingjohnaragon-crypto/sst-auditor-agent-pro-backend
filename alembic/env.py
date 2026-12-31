@@ -23,9 +23,14 @@ from src.infrastructure.database.modelos import (  # noqa: F401 — registra las
     CatalogoReferenciaORM,
     EmpresaORM,
     EstandarMinimoORM,
+    FuncionalidadORM,
     MesActividadORM,
+    PerfilORM,
+    PerfilPermisoORM,
+    PermisoORM,
     PlanMejoramientoORM,
     UsuarioORM,
+    UsuarioPerfilORM,
 )
 
 # Carga .env para desarrollo local; en CI/prod las vars ya vienen del entorno.
