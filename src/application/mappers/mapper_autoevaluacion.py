@@ -47,6 +47,7 @@ class MapperAutoevaluacion:
             puntaje_total=autoevaluacion.puntaje_total,
             requiere_plan_mejora=autoevaluacion.requiere_plan_mejora,
             calificaciones=calificaciones,
+            vigencias_res312=dict(autoevaluacion.vigencias_res312),
             fecha_creacion=autoevaluacion.fecha_creacion,
             fecha_actualizacion=autoevaluacion.fecha_actualizacion,
         )

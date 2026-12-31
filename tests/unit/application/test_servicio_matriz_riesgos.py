@@ -1,6 +1,6 @@
 """Pruebas unitarias de `ServicioMatrizRiesgos` — repositorios mockeados."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -17,10 +17,21 @@ from src.domain.exceptions.matriz_riesgo import (
     PeligroNoEncontradoError,
     ProcesoNoEncontradoError,
 )
+from src.domain.models.escalas_gtc45 import (
+    BANDAS_NP_SEMILLA,
+    CODIGO_GTC45_BANDAS_NP,
+    CODIGO_GTC45_NC,
+    CODIGO_GTC45_ND,
+    CODIGO_GTC45_NE,
+    CODIGO_GTC45_UMBRALES_NR,
+    UMBRALES_NR_SEMILLA,
+)
 from src.domain.models.evaluacion_riesgo import EvaluacionRiesgo
 from src.domain.models.gtc45 import ClasificacionPeligro
+from src.domain.models.parametro_normativo import ParametroNormativo
 from src.domain.models.peligro import Peligro
 from src.domain.models.proceso_actividad import ProcesoActividad
+from src.domain.models.vigencia_parametro import VigenciaParametro
 
 
 @pytest.fixture
@@ -182,3 +193,58 @@ async def test_should_actualizar_evaluacion_when_upsert_con_existente(
     assert creado is False
     assert respuesta.nivel_riesgo == 0
     assert respuesta.interpretacion_nr == "IV"
+
+
+async def test_should_aceptar_nd_when_vigencia_activa_lo_incluye(
+    repos: dict[str, AsyncMock],
+) -> None:
+    valores = {
+        CODIGO_GTC45_ND: [10, 6, 5, 2, 0],
+        CODIGO_GTC45_NE: [4, 3, 2, 1],
+        CODIGO_GTC45_NC: [100, 60, 25, 10],
+        CODIGO_GTC45_BANDAS_NP: list(BANDAS_NP_SEMILLA),
+        CODIGO_GTC45_UMBRALES_NR: UMBRALES_NR_SEMILLA,
+    }
+    parametros: dict[str, ParametroNormativo] = {}
+    vigencias: dict[object, VigenciaParametro] = {}
+    for codigo, valor in valores.items():
+        parametro = ParametroNormativo.crear(codigo, "GTC45", codigo)
+        parametro.id = uuid4()
+        parametros[codigo] = parametro
+        vigencia = VigenciaParametro.crear(parametro.id, date(2026, 1, 1), valor)
+        vigencias[parametro.id] = vigencia
+
+    repo_parametro = AsyncMock()
+    repo_parametro.buscar_por_codigo.side_effect = lambda codigo: parametros.get(codigo)
+    repo_parametro.obtener_vigencia_activa.side_effect = lambda parametro_id, fecha: vigencias.get(
+        parametro_id
+    )
+    servicio = ServicioMatrizRiesgos(
+        repositorio_empresa=repos["empresa"],
+        repositorio_proceso=repos["proceso"],
+        repositorio_peligro=repos["peligro"],
+        repositorio_evaluacion=repos["evaluacion"],
+        repositorio_control=repos["control"],
+        repositorio_parametro=repo_parametro,
+    )
+    peligro = _peligro()
+    repos["peligro"].buscar_por_id.return_value = peligro
+    repos["evaluacion"].buscar_por_peligro.return_value = None
+
+    async def _guardar(evaluacion: EvaluacionRiesgo) -> EvaluacionRiesgo:
+        evaluacion.id = uuid4()
+        return evaluacion
+
+    repos["evaluacion"].guardar.side_effect = _guardar
+    respuesta, creado = await servicio.upsert_evaluacion(
+        peligro.id,  # type: ignore[arg-type]
+        SolicitudUpsertEvaluacion(
+            nivel_deficiencia=5,
+            nivel_exposicion=2,
+            nivel_consecuencia=10,
+        ),
+    )
+    assert creado is True
+    assert respuesta.nivel_deficiencia == 5
+    assert respuesta.nivel_riesgo == 100
+    assert respuesta.vigencias_gtc45 == {}

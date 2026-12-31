@@ -2,6 +2,16 @@
 
 import pytest
 from src.domain.exceptions.asistencia_riesgo import SugerenciaInvalidaError
+from src.domain.models.escalas_gtc45 import (
+    BANDAS_NP_SEMILLA,
+    CODIGO_GTC45_BANDAS_NP,
+    CODIGO_GTC45_NC,
+    CODIGO_GTC45_ND,
+    CODIGO_GTC45_NE,
+    CODIGO_GTC45_UMBRALES_NR,
+    UMBRALES_NR_SEMILLA,
+    EscalasGtc45,
+)
 from src.domain.models.gtc45 import ClasificacionPeligro, TipoControl
 from src.domain.services.validacion_sugerencia import (
     CITA_DECRETO_1072_POR_DEFECTO,
@@ -27,6 +37,21 @@ def test_should_rechazar_nd_no_entero() -> None:
 
 def test_should_aceptar_nd_ne_nc_vigentes() -> None:
     assert validar_nd_ne_nc(6, 3, 25) == (6, 3, 25)
+
+
+def test_should_aceptar_nd_when_vigencia_nueva_lo_incluye() -> None:
+    escalas = EscalasGtc45.desde_valores(
+        {
+            CODIGO_GTC45_ND: [10, 6, 5, 2, 0],
+            CODIGO_GTC45_NE: [4, 3, 2, 1],
+            CODIGO_GTC45_NC: [100, 60, 25, 10],
+            CODIGO_GTC45_BANDAS_NP: list(BANDAS_NP_SEMILLA),
+            CODIGO_GTC45_UMBRALES_NR: UMBRALES_NR_SEMILLA,
+        }
+    )
+    assert validar_nd_ne_nc(5, 3, 25, escalas=escalas) == (5, 3, 25)
+    with pytest.raises(SugerenciaInvalidaError, match="deficiencia"):
+        validar_nd_ne_nc(5, 3, 25)
 
 
 def test_should_rechazar_cita_inventada() -> None:

@@ -19,6 +19,19 @@ from src.domain.exceptions.autoevaluacion import (
 from src.domain.models.autoevaluacion import Autoevaluacion, ResultadoCalificacion
 from src.domain.models.empresa import Empresa
 from src.domain.models.estandar_minimo import CicloPHVA, EstandarMinimo
+from src.domain.models.parametricas_res312 import (
+    CODIGO_RES312_PERFILES,
+    CODIGO_RES312_PESOS,
+    CODIGO_RES312_UMBRALES,
+    CODIGOS_RES312,
+    UMBRALES_RES312_SEMILLA,
+)
+from src.domain.models.parametro_normativo import ParametroNormativo
+from src.domain.models.vigencia_parametro import VigenciaParametro
+from src.infrastructure.database.semillas.semilla_parametricas import (
+    construir_perfiles_res312,
+    construir_pesos_res312,
+)
 
 
 def construir_empresa() -> Empresa:
@@ -402,3 +415,89 @@ async def test_should_listar_estandares_filtrados_por_ciclo(
     assert len(respuesta) == 1
     assert respuesta[0].ciclo_phva == "PLANEAR"
     repo_estandar.listar.assert_awaited_once_with(CicloPHVA.PLANEAR)
+
+
+async def test_should_congelar_mapa_when_crear_con_vigencias_activas(
+    repo_autoevaluacion: AsyncMock,
+    repo_empresa: AsyncMock,
+    repo_estandar: AsyncMock,
+) -> None:
+    empresa = construir_empresa()
+    repo_empresa.buscar_por_id.return_value = empresa
+    repo_parametro = AsyncMock()
+    parametros: dict[str, ParametroNormativo] = {}
+    vigencias: dict[object, VigenciaParametro] = {}
+    for codigo in CODIGOS_RES312:
+        parametro = ParametroNormativo.crear(codigo, "RES312", codigo)
+        parametro.id = uuid4()
+        parametros[codigo] = parametro
+        vigencia = VigenciaParametro.crear(parametro.id, date(2019, 1, 1), {"ok": True})
+        vigencia.id = uuid4()
+        vigencias[parametro.id] = vigencia
+    repo_parametro.buscar_por_codigo.side_effect = lambda codigo: parametros.get(codigo)
+    repo_parametro.obtener_vigencia_activa.side_effect = lambda parametro_id, _fecha: vigencias.get(
+        parametro_id
+    )
+    repo_parametro.buscar_vigencia_por_id.side_effect = lambda vigencia_id: next(
+        (item for item in vigencias.values() if item.id == vigencia_id),
+        None,
+    )
+
+    async def _guardar(auto: Autoevaluacion) -> Autoevaluacion:
+        auto.id = uuid4()
+        return auto
+
+    repo_autoevaluacion.guardar.side_effect = _guardar
+    servicio = ServicioAutoevaluaciones(
+        repositorio_autoevaluacion=repo_autoevaluacion,
+        repositorio_empresa=repo_empresa,
+        repositorio_estandar_minimo=repo_estandar,
+        repositorio_parametro=repo_parametro,
+    )
+    dto = SolicitudCrearAutoevaluacion(empresa_id=empresa.id, fecha=date(2026, 7, 17))  # type: ignore[arg-type]
+    respuesta = await servicio.crear(dto, uuid4())
+    assert set(respuesta.vigencias_res312) == set(CODIGOS_RES312)
+    assert len(respuesta.detalle_vigencias) == 3
+    assert repo_parametro.marcar_uso.await_count == 3
+
+
+async def test_should_calificar_con_mapa_congelado_when_vigencia_capturada(
+    repo_autoevaluacion: AsyncMock,
+    repo_empresa: AsyncMock,
+    repo_estandar: AsyncMock,
+) -> None:
+    auto = construir_autoevaluacion()
+    pesos_id, perfiles_id, umbrales_id = uuid4(), uuid4(), uuid4()
+    auto.vigencias_res312 = {
+        CODIGO_RES312_PESOS: pesos_id,
+        CODIGO_RES312_PERFILES: perfiles_id,
+        CODIGO_RES312_UMBRALES: umbrales_id,
+    }
+    valores = {
+        pesos_id: construir_pesos_res312(),
+        perfiles_id: construir_perfiles_res312(),
+        umbrales_id: {**UMBRALES_RES312_SEMILLA, "umbral_plan_mejora": 70},
+    }
+    repo_parametro = AsyncMock()
+
+    async def _buscar(vigencia_id: object) -> VigenciaParametro:
+        vigencia = VigenciaParametro.crear(uuid4(), date(2019, 1, 1), valores[vigencia_id])
+        vigencia.id = vigencia_id  # type: ignore[assignment]
+        return vigencia
+
+    repo_parametro.buscar_vigencia_por_id.side_effect = _buscar
+    repo_autoevaluacion.buscar_por_id.return_value = auto
+    estandar = construir_estandar()
+    repo_estandar.buscar_por_id.return_value = estandar
+    repo_autoevaluacion.guardar.side_effect = lambda item: item
+    servicio = ServicioAutoevaluaciones(
+        repositorio_autoevaluacion=repo_autoevaluacion,
+        repositorio_empresa=repo_empresa,
+        repositorio_estandar_minimo=repo_estandar,
+        repositorio_parametro=repo_parametro,
+    )
+    dto = SolicitudCalificarEstandar(resultado="CUMPLE")
+    respuesta = await servicio.calificar(auto.id, estandar.id, dto)  # type: ignore[arg-type]
+    peso_congelado = Decimal(str(construir_pesos_res312()[estandar.numeral]))
+    assert respuesta.puntaje == peso_congelado
+    repo_parametro.obtener_vigencia_activa.assert_not_called()

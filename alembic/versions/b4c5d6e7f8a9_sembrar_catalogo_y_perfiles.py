@@ -11,7 +11,11 @@ from uuid import uuid4
 
 import sqlalchemy as sa
 from alembic import op
-from src.domain.models.codigos_permiso import ACCESOS_ADMINISTRAR
+from src.domain.models.codigos_permiso import (
+    ACCESOS_ADMINISTRAR,
+    PARAMETRICAS_PUBLICAR,
+    PARAMETRICAS_VER,
+)
 from src.infrastructure.database.semillas.catalogo_accesos import CATALOGO_FUNCIONALIDADES
 from src.infrastructure.database.semillas.perfiles_accesos import (
     DEFINICION_PERFILES,
@@ -133,7 +137,8 @@ def upgrade() -> None:
             elif codigo == "CONSULTA":
                 codigos = [item for item in ids_permiso if item in PERMISOS_CONSULTA]
             else:
-                codigos = [item for item in ids_permiso if item != ACCESOS_ADMINISTRAR]
+                excluidos = {ACCESOS_ADMINISTRAR, PARAMETRICAS_VER, PARAMETRICAS_PUBLICAR}
+                codigos = [item for item in ids_permiso if item not in excluidos]
             for codigo_permiso in codigos:
                 conexion.execute(
                     perfil_permisos.insert().values(

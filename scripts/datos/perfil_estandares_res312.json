@@ -1,7 +1,7 @@
 {
   "fuente": "Resolucion 0312 de 2019 — Arts. 3, 8, 9, 15, 16 y Art. 27 (cruce tematico Tabla de Valores)",
   "version": "1.0.0",
-  "nota": "Reglas de matching y orden PHVA versionados aqui. Ampliar perfiles/fases sin tocar el motor (salvo nuevos valores en CicloPHVA). Art.7 agropecuario fuera de alcance.",
+  "nota": "Respaldo si no hay vigencia. El motor lee res312.perfiles. Ampliar perfiles/fases sin tocar el motor (salvo nuevos valores en CicloPHVA). Art.7 agropecuario fuera de alcance.",
   "perfiles": {
     "TABLA_7": {
       "articulo": 3,

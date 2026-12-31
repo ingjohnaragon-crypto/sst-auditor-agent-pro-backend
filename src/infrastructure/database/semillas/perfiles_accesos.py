@@ -17,6 +17,8 @@ from src.domain.models.codigos_permiso import (
     INICIO_DESCARGAR,
     INICIO_VER,
     MATRIZ_RIESGOS_VER,
+    PARAMETRICAS_PUBLICAR,
+    PARAMETRICAS_VER,
     PLANES_MEJORA_VER,
 )
 from src.domain.models.perfil import CODIGO_PERFIL_SUPERADMIN, Perfil
@@ -64,7 +66,8 @@ def _permisos_iniciales(codigo_perfil: str, catalogo: list[Permiso]) -> list[Per
         return list(catalogo)
     if codigo_perfil == "CONSULTA":
         return [permiso for permiso in catalogo if permiso.codigo in PERMISOS_CONSULTA]
-    return [permiso for permiso in catalogo if permiso.codigo != ACCESOS_ADMINISTRAR]
+    excluidos = {ACCESOS_ADMINISTRAR, PARAMETRICAS_VER, PARAMETRICAS_PUBLICAR}
+    return [permiso for permiso in catalogo if permiso.codigo not in excluidos]
 
 
 async def sembrar_perfiles_accesos(sesion: AsyncSession) -> None:

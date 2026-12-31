@@ -7,14 +7,10 @@ import re
 from typing import Any
 
 from src.domain.exceptions.asistencia_riesgo import SugerenciaInvalidaError
+from src.domain.exceptions.matriz_riesgo import ValorGtcInvalidoError
 from src.domain.models.cita_normativa import CitaNormativa
-from src.domain.models.gtc45 import (
-    NC_VALIDOS,
-    ND_VALIDOS,
-    NE_VALIDOS,
-    ClasificacionPeligro,
-    TipoControl,
-)
+from src.domain.models.escalas_gtc45 import EscalasGtc45
+from src.domain.models.gtc45 import ClasificacionPeligro, TipoControl
 
 NORMA_DECRETO_1072 = "Decreto 1072 de 2015"
 NORMA_RESOLUCION_312 = "Resolución 312 de 2019"
@@ -84,6 +80,7 @@ def validar_nd_ne_nc(
     nivel_deficiencia: object,
     nivel_exposicion: object,
     nivel_consecuencia: object,
+    escalas: EscalasGtc45 | None = None,
 ) -> tuple[int, int, int]:
     """Rechaza ND, NE o NC fuera de los conjuntos vigentes."""
     try:
@@ -92,19 +89,11 @@ def validar_nd_ne_nc(
         nc = _a_entero(nivel_consecuencia)
     except (TypeError, ValueError) as exc:
         raise SugerenciaInvalidaError("ND, NE y NC deben ser enteros de la paramétrica") from exc
-    if nd not in ND_VALIDOS:
-        raise SugerenciaInvalidaError(
-            f"Nivel de deficiencia inválido: {nd}; debe ser uno de {sorted(ND_VALIDOS)}"
-        )
-    if ne not in NE_VALIDOS:
-        raise SugerenciaInvalidaError(
-            f"Nivel de exposición inválido: {ne}; debe ser uno de {sorted(NE_VALIDOS)}"
-        )
-    if nc not in NC_VALIDOS:
-        raise SugerenciaInvalidaError(
-            f"Nivel de consecuencia inválido: {nc}; debe ser uno de {sorted(NC_VALIDOS)}"
-        )
-    return nd, ne, nc
+    vigentes = escalas if escalas is not None else EscalasGtc45.desde_constantes()
+    try:
+        return vigentes.validar_nd_ne_nc(nd, ne, nc)
+    except ValorGtcInvalidoError as exc:
+        raise SugerenciaInvalidaError(str(exc)) from exc
 
 
 def validar_tipo_control(tipo: object) -> TipoControl:
@@ -145,12 +134,16 @@ def validar_cita(norma: object, articulo: object, texto: object) -> CitaNormativ
     return CitaNormativa(norma=norma_ok, articulo=articulo_txt, texto=texto_txt)
 
 
-def validar_sugerencia_valoracion(payload: dict[str, Any]) -> tuple[int, int, int, str]:
+def validar_sugerencia_valoracion(
+    payload: dict[str, Any],
+    escalas: EscalasGtc45 | None = None,
+) -> tuple[int, int, int, str]:
     """Valida ND/NE/NC y exige justificación no vacía. No calcula NP ni NR."""
     nd, ne, nc = validar_nd_ne_nc(
         payload.get("nivel_deficiencia"),
         payload.get("nivel_exposicion"),
         payload.get("nivel_consecuencia"),
+        escalas=escalas,
     )
     justificacion = str(payload.get("justificacion") or "").strip()
     if not justificacion:

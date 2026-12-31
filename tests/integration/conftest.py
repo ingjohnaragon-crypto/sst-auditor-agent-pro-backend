@@ -26,6 +26,7 @@ from src.infrastructure.database.modelos import (  # noqa: F401 — registra tab
     EvaluacionRiesgoORM,
     EvidenciaORM,
     FuncionalidadORM,
+    ParametroNormativoORM,
     PeligroORM,
     PerfilORM,
     PerfilPermisoORM,
@@ -37,8 +38,14 @@ from src.infrastructure.database.modelos import (  # noqa: F401 — registra tab
     TipoDocumentoSstORM,
     UsuarioORM,
     UsuarioPerfilORM,
+    VigenciaParametroORM,
 )
 from src.infrastructure.database.semillas.perfiles_accesos import sembrar_perfiles_accesos
+from src.infrastructure.database.semillas.semilla_parametricas import (
+    sembrar_parametricas_gtc45,
+    sembrar_parametricas_indicadores,
+    sembrar_parametricas_res312,
+)
 from src.infrastructure.database.sesion import obtener_sesion
 from src.infrastructure.repositories.repositorio_perfil_sqlalchemy import (
     RepositorioPerfilSQLAlchemy,
@@ -146,6 +153,9 @@ async def cliente_async() -> AsyncIterator[AsyncClient]:
             await sesion.flush()
             ids_estandares.append(fila.id)
         await sembrar_perfiles_accesos(sesion)
+        await sembrar_parametricas_gtc45(sesion)
+        await sembrar_parametricas_res312(sesion)
+        await sembrar_parametricas_indicadores(sesion)
         repo_perfil = RepositorioPerfilSQLAlchemy(sesion)
         superadmin = await repo.buscar_por_correo(CORREO_SUPERADMIN)
         perfil_superadmin = await repo_perfil.buscar_por_codigo("SUPERADMIN")

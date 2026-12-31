@@ -16,9 +16,13 @@ from sqlalchemy import (
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import JSON
 
 from src.infrastructure.database.base import Base
+
+_MAPA_JSON = JSON().with_variant(JSONB(), "postgresql")
 
 if TYPE_CHECKING:
     from src.infrastructure.database.modelos.control_riesgo_orm import ControlRiesgoORM
@@ -42,6 +46,11 @@ class EvaluacionRiesgoORM(Base):
     nivel_riesgo: Mapped[int] = mapped_column(Integer(), nullable=False)
     interpretacion_nr: Mapped[str] = mapped_column(String(5), nullable=False)
     aceptabilidad: Mapped[str] = mapped_column(String(40), nullable=False)
+    vigencias_gtc45: Mapped[dict[str, str]] = mapped_column(
+        _MAPA_JSON,
+        nullable=False,
+        default=dict,
+    )
     fecha_creacion: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

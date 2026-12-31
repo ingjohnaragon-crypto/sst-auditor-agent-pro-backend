@@ -11,9 +11,10 @@ from src.application.dto.asistencia_riesgo import (
     RespuestaSugerenciaControles,
     RespuestaSugerenciaValoracion,
 )
+from src.application.services.cargar_escalas_gtc45 import cargar_escalas_gtc45
 from src.application.services.prompts_asistencia import (
     INSTRUCCION_CONTROLES,
-    INSTRUCCION_VALORACION,
+    instruccion_valoracion,
 )
 from src.domain.exceptions.matriz_riesgo import (
     EvaluacionNoEncontradaError,
@@ -25,6 +26,7 @@ from src.domain.models.usuario import Usuario
 from src.domain.ports.proveedor_modelo import ProveedorModelo
 from src.domain.repositories.repositorio_control_riesgo import RepositorioControlRiesgo
 from src.domain.repositories.repositorio_evaluacion_riesgo import RepositorioEvaluacionRiesgo
+from src.domain.repositories.repositorio_parametro_normativo import RepositorioParametroNormativo
 from src.domain.repositories.repositorio_peligro import RepositorioPeligro
 from src.domain.repositories.repositorio_proceso_actividad import RepositorioProcesoActividad
 from src.domain.repositories.repositorio_solicitud_sugerencia import RepositorioSolicitudSugerencia
@@ -48,6 +50,7 @@ class ServicioAsistenciaRiesgo:
         repositorio_control: RepositorioControlRiesgo,
         repositorio_solicitud: RepositorioSolicitudSugerencia,
         proveedor_modelo: ProveedorModelo,
+        repositorio_parametro: RepositorioParametroNormativo | None = None,
     ) -> None:
         self._peligros = repositorio_peligro
         self._procesos = repositorio_proceso
@@ -55,6 +58,7 @@ class ServicioAsistenciaRiesgo:
         self._controles = repositorio_control
         self._solicitudes = repositorio_solicitud
         self._proveedor = proveedor_modelo
+        self._parametros = repositorio_parametro
 
     async def sugerir_valoracion(
         self,
@@ -78,8 +82,12 @@ class ServicioAsistenciaRiesgo:
             usuario.id,
             peligro_id,
         )
-        crudo = await self._proveedor.completar(INSTRUCCION_VALORACION, contexto)
-        nd, ne, nc, justificacion = validar_sugerencia_valoracion(extraer_objeto_json(crudo))
+        escalas = await cargar_escalas_gtc45(self._parametros)
+        crudo = await self._proveedor.completar(instruccion_valoracion(escalas), contexto)
+        nd, ne, nc, justificacion = validar_sugerencia_valoracion(
+            extraer_objeto_json(crudo),
+            escalas=escalas,
+        )
 
         await self._solicitudes.guardar(
             SolicitudSugerencia.crear(

@@ -15,6 +15,7 @@ from src.domain.models.autoevaluacion import (
 )
 from src.domain.models.empresa import NIVELES_RIESGO_ARL
 from src.domain.models.estandar_minimo import EstandarMinimo
+from src.domain.models.parametricas_res312 import ParametricaRes312
 from src.domain.models.perfil_estandares import MapaPerfilEstandares
 from src.domain.services.utilidades_matematicas import redondear_dos_decimales
 
@@ -73,6 +74,7 @@ def aplicar_no_aplica_faltantes(
     autoevaluacion: Autoevaluacion,
     estandares: list[EstandarMinimo],
     numerales_na: frozenset[str],
+    parametrica: ParametricaRes312 | None = None,
 ) -> None:
     """Autocompleta NO_APLICA solo en ítems aún sin calificación."""
     for estandar in estandares:
@@ -80,7 +82,8 @@ def aplicar_no_aplica_faltantes(
             continue
         if estandar.id in autoevaluacion.calificaciones:
             continue
-        autoevaluacion.calificar(estandar, ResultadoCalificacion.NO_APLICA)
+        peso = parametrica.peso_de(estandar) if parametrica is not None else None
+        autoevaluacion.calificar(estandar, ResultadoCalificacion.NO_APLICA, peso=peso)
 
 
 def orden_fases_efectivo(
@@ -102,6 +105,7 @@ def calcular_cumplimiento_phva(
     *,
     puntaje_total_persistido: Decimal | None,
     finalizada: bool,
+    parametrica: ParametricaRes312 | None = None,
 ) -> ResumenCumplimientoPHVA:
     """Agrega cumplimiento por fase PHVA (preview en vivo o finalizada)."""
     fases_orden = orden_fases_efectivo(estandares, orden_fases)
@@ -116,14 +120,14 @@ def calcular_cumplimiento_phva(
     puntaje_provisional = CERO
     for fase in fases_orden:
         items = por_fase.get(fase, [])
-        peso_maximo = sum((e.valor_porcentual for e in items), start=CERO)
+        peso_maximo = sum((_peso_estandar(e, parametrica) for e in items), start=CERO)
         obtenido = CERO
         for estandar in items:
             calificacion = calificaciones.get(estandar.id)
             if calificacion is not None:
                 aporte = calificacion.puntaje
             elif estandar.numeral in numerales_na:
-                aporte = estandar.valor_porcentual
+                aporte = _peso_estandar(estandar, parametrica)
             else:
                 aporte = CERO
             obtenido += aporte
@@ -147,11 +151,21 @@ def calcular_cumplimiento_phva(
     else:
         puntaje_total = redondear_dos_decimales(puntaje_provisional)
 
+    umbral = parametrica.umbral_plan_mejora if parametrica is not None else UMBRAL_PLAN_MEJORA
     return ResumenCumplimientoPHVA(
         perfil=perfil,
         puntaje_total=puntaje_total,
-        umbral_plan_mejora=UMBRAL_PLAN_MEJORA,
-        requiere_plan_mejora=puntaje_total < UMBRAL_PLAN_MEJORA,
+        umbral_plan_mejora=umbral,
+        requiere_plan_mejora=puntaje_total < umbral,
         finalizada=finalizada,
         fases=tuple(fases),
     )
+
+
+def _peso_estandar(
+    estandar: EstandarMinimo,
+    parametrica: ParametricaRes312 | None,
+) -> Decimal:
+    if parametrica is None:
+        return estandar.valor_porcentual
+    return parametrica.peso_de(estandar)

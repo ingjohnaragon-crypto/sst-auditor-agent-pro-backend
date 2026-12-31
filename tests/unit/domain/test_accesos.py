@@ -46,6 +46,7 @@ def _usuario() -> Usuario:
 def test_should_construir_codigo_permiso_en_minusculas() -> None:
     assert construir_codigo_permiso("Diagnostico", "Editar") == "diagnostico.editar"
     assert AccionPermiso.ADMINISTRAR.value == "administrar"
+    assert AccionPermiso.PUBLICAR.value == "publicar"
 
 
 def test_should_crear_funcionalidad_con_codigo_estable() -> None:

@@ -42,6 +42,18 @@ async def test_should_llamar_seeds_en_orden_when_sembrar_datos(
         orden.append("catalogos")
         return 1, 0
 
+    async def mock_parametricas(sesion: object, **_: object) -> tuple[int, int]:
+        orden.append("parametricas")
+        return 5, 0
+
+    async def mock_parametricas_res312(sesion: object, **_: object) -> tuple[int, int]:
+        orden.append("parametricas_res312")
+        return 3, 0
+
+    async def mock_parametricas_indicadores(sesion: object, **_: object) -> tuple[int, int]:
+        orden.append("parametricas_indicadores")
+        return 2, 0
+
     async def mock_tipos(sesion: object, **_: object) -> tuple[int, int]:
         orden.append("tipos")
         return 1, 0
@@ -67,6 +79,18 @@ async def test_should_llamar_seeds_en_orden_when_sembrar_datos(
             side_effect=mock_catalogos,
         ),
         patch(
+            "scripts.sembrar_datos.sembrar_parametricas_gtc45",
+            side_effect=mock_parametricas,
+        ),
+        patch(
+            "scripts.sembrar_datos.sembrar_parametricas_res312",
+            side_effect=mock_parametricas_res312,
+        ),
+        patch(
+            "scripts.sembrar_datos.sembrar_parametricas_indicadores",
+            side_effect=mock_parametricas_indicadores,
+        ),
+        patch(
             "scripts.sembrar_datos.sembrar_tipos_documento_sst",
             side_effect=mock_tipos,
         ),
@@ -77,5 +101,13 @@ async def test_should_llamar_seeds_en_orden_when_sembrar_datos(
     ):
         await sembrar_datos()
 
-    assert orden == ["estandares", "catalogos", "tipos", "accesos"]
+    assert orden == [
+        "estandares",
+        "catalogos",
+        "parametricas",
+        "parametricas_res312",
+        "parametricas_indicadores",
+        "tipos",
+        "accesos",
+    ]
     sesion.commit.assert_awaited_once()

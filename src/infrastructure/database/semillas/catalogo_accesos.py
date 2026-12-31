@@ -58,7 +58,8 @@ CATALOGO_FUNCIONALIDADES: tuple[DefinicionFuncionalidad, ...] = (
     DefinicionFuncionalidad("documentos", "Documentos", 8, ("ver", "editar", "descargar")),
     DefinicionFuncionalidad("indicadores", "Indicadores", 9, ("ver", "crear")),
     DefinicionFuncionalidad("consulta_normativa", "Consulta normativa", 10, ("ver",)),
-    DefinicionFuncionalidad("accesos", "Accesos", 11, ("administrar",)),
+    DefinicionFuncionalidad("parametricas", "Paramétricas", 11, ("ver", "publicar")),
+    DefinicionFuncionalidad("accesos", "Accesos", 12, ("administrar",)),
 )
 
 

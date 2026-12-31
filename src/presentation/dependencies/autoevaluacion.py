@@ -15,6 +15,7 @@ from src.domain.repositories.repositorio_accion_mejora import RepositorioAccionM
 from src.domain.repositories.repositorio_autoevaluacion import RepositorioAutoevaluacion
 from src.domain.repositories.repositorio_empresa import RepositorioEmpresa
 from src.domain.repositories.repositorio_estandar_minimo import RepositorioEstandarMinimo
+from src.domain.repositories.repositorio_parametro_normativo import RepositorioParametroNormativo
 from src.domain.repositories.repositorio_plan_mejora import RepositorioPlanMejora
 from src.infrastructure.database.sesion import obtener_sesion
 from src.infrastructure.repositories.repositorio_accion_mejora_sqlalchemy import (
@@ -29,13 +30,16 @@ from src.infrastructure.repositories.repositorio_empresa_sqlalchemy import (
 from src.infrastructure.repositories.repositorio_estandar_minimo_sqlalchemy import (
     RepositorioEstandarMinimoSQLAlchemy,
 )
+from src.infrastructure.repositories.repositorio_parametro_normativo_sqlalchemy import (
+    RepositorioParametroNormativoSQLAlchemy,
+)
 from src.infrastructure.repositories.repositorio_plan_mejora_sqlalchemy import (
     RepositorioPlanMejoraSQLAlchemy,
 )
 
 
 def obtener_mapa_perfil_estandares() -> MapaPerfilEstandares:
-    """Carga cacheada del mapa de numerales no aplicables por perfil."""
+    """Carga el mapa JSON de respaldo, sin caché de proceso."""
     return cargar_mapa_perfil_estandares()
 
 
@@ -60,6 +64,13 @@ def obtener_repositorio_autoevaluacion(
     return RepositorioAutoevaluacionSQLAlchemy(sesion)
 
 
+def obtener_repositorio_parametro(
+    sesion: AsyncSession = Depends(obtener_sesion),
+) -> RepositorioParametroNormativo:
+    """Ensambla el repositorio de parámetros normativos."""
+    return RepositorioParametroNormativoSQLAlchemy(sesion)
+
+
 def obtener_servicio_empresas(
     repositorio: RepositorioEmpresa = Depends(obtener_repositorio_empresa),
 ) -> ServicioEmpresas:
@@ -76,13 +87,15 @@ def obtener_servicio_autoevaluaciones(
         obtener_repositorio_estandar_minimo
     ),
     mapa_perfil: MapaPerfilEstandares = Depends(obtener_mapa_perfil_estandares),
+    repositorio_parametro: RepositorioParametroNormativo = Depends(obtener_repositorio_parametro),
 ) -> ServicioAutoevaluaciones:
-    """Ensambla el servicio de autoevaluaciones con puertos y mapa de perfil."""
+    """Ensambla el servicio de autoevaluaciones con puertos y vigencia 0312."""
     return ServicioAutoevaluaciones(
         repositorio_autoevaluacion=repositorio_autoevaluacion,
         repositorio_empresa=repositorio_empresa,
         repositorio_estandar_minimo=repositorio_estandar_minimo,
         mapa_perfil=mapa_perfil,
+        repositorio_parametro=repositorio_parametro,
     )
 
 

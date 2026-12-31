@@ -10,6 +10,7 @@ from src.domain.exceptions.indicadores_sst import PeriodoIndicadorDuplicadoError
 from src.domain.models.periodo_indicador import PeriodoIndicador
 from src.domain.repositories.repositorio_periodos_indicador import RepositorioPeriodosIndicador
 from src.domain.services.calculos_estadisticos_sst import ResultadoMetaAnual, SentidoMeta
+from src.infrastructure.database.mapa_vigencias import mapa_a_json, mapa_desde_json
 from src.infrastructure.database.modelos.periodo_indicador_orm import PeriodoIndicadorORM
 
 
@@ -77,6 +78,9 @@ class RepositorioPeriodosIndicadorSQLAlchemy(RepositorioPeriodosIndicador):
                 desviacion_absoluta=fila.desviacion_absoluta_severidad,
                 desviacion_porcentual=fila.desviacion_porcentual_severidad,
             ),
+            vigencias_indicadores=(
+                mapa_desde_json(fila.vigencias_indicadores) if fila.vigencias_indicadores else None
+            ),
             fecha_creacion=fila.fecha_creacion,
             fecha_actualizacion=fila.fecha_actualizacion,
         )
@@ -108,6 +112,11 @@ class RepositorioPeriodosIndicadorSQLAlchemy(RepositorioPeriodosIndicador):
             severidad_cumplida=periodo.meta_severidad.cumplida,
             desviacion_absoluta_severidad=periodo.meta_severidad.desviacion_absoluta,
             desviacion_porcentual_severidad=periodo.meta_severidad.desviacion_porcentual,
+            vigencias_indicadores=(
+                mapa_a_json(periodo.vigencias_indicadores)
+                if periodo.vigencias_indicadores
+                else None
+            ),
             fecha_creacion=periodo.fecha_creacion,
             fecha_actualizacion=periodo.fecha_actualizacion,
         )

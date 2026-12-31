@@ -1,5 +1,5 @@
 {
-  "fuente": "GTC 45:2012 Anexos A/B + decisión D1 (ND Bajo = 0)",
+  "fuente": "GTC 45:2012 Anexos A/B + decisión D1 (ND Bajo = 0). El cálculo lee la vigencia de paramétricas; este JSON solo alimenta catalogos_referencia.",
   "version": "1.0.0",
   "items": [
     {

@@ -10,6 +10,7 @@ from src.domain.models.gtc45 import AceptabilidadRiesgo, InterpretacionNR
 from src.domain.repositories.repositorio_evaluacion_riesgo import (
     RepositorioEvaluacionRiesgo,
 )
+from src.infrastructure.database.mapa_vigencias import mapa_a_json, mapa_desde_json
 from src.infrastructure.database.modelos.evaluacion_riesgo_orm import EvaluacionRiesgoORM
 
 
@@ -51,6 +52,7 @@ class RepositorioEvaluacionRiesgoSQLAlchemy(RepositorioEvaluacionRiesgo):
             nivel_riesgo=fila.nivel_riesgo,
             interpretacion_nr=InterpretacionNR(fila.interpretacion_nr),
             aceptabilidad=AceptabilidadRiesgo(fila.aceptabilidad),
+            vigencias_gtc45=mapa_desde_json(fila.vigencias_gtc45),
             fecha_creacion=fila.fecha_creacion,
             fecha_actualizacion=fila.fecha_actualizacion,
         )
@@ -67,4 +69,5 @@ class RepositorioEvaluacionRiesgoSQLAlchemy(RepositorioEvaluacionRiesgo):
             nivel_riesgo=evaluacion.nivel_riesgo,
             interpretacion_nr=evaluacion.interpretacion_nr.value,
             aceptabilidad=evaluacion.aceptabilidad.value,
+            vigencias_gtc45=mapa_a_json(evaluacion.vigencias_gtc45),
         )

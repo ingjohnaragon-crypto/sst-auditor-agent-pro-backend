@@ -9,6 +9,8 @@ from src.domain.models.codigos_permiso import (
     ACCESOS_ADMINISTRAR,
     DIAGNOSTICO_EDITAR,
     EVIDENCIAS_DESCARGAR,
+    PARAMETRICAS_PUBLICAR,
+    PARAMETRICAS_VER,
 )
 from src.domain.models.perfil import CODIGO_PERFIL_SUPERADMIN
 from src.domain.models.usuario import RolUsuario, Usuario
@@ -82,6 +84,9 @@ async def test_should_asignar_perfil_equivalente_sin_cambiar_hash(
 
     assert DIAGNOSTICO_EDITAR in permisos_auditor
     assert ACCESOS_ADMINISTRAR not in permisos_auditor
+    assert PARAMETRICAS_VER not in permisos_auditor
+    assert PARAMETRICAS_PUBLICAR not in permisos_auditor
+    assert PARAMETRICAS_VER not in permisos_consulta
     assert DIAGNOSTICO_EDITAR not in permisos_consulta
     assert EVIDENCIAS_DESCARGAR not in permisos_consulta
     assert {perfil.codigo for perfil in perfiles_auditor} == {"AUDITOR_SST"}
@@ -107,4 +112,6 @@ async def test_should_no_restaurar_permisos_when_se_repite_la_semilla(
     assert superadmin is not None
     assert consulta.codigos_permiso() == ("inicio.ver",)
     assert ACCESOS_ADMINISTRAR in superadmin.codigos_permiso()
+    assert PARAMETRICAS_VER in superadmin.codigos_permiso()
+    assert PARAMETRICAS_PUBLICAR in superadmin.codigos_permiso()
     assert superadmin.es_sistema is True

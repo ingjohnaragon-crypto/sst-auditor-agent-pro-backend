@@ -40,6 +40,9 @@ INDICADORES_CREAR = "indicadores.crear"
 
 CONSULTA_NORMATIVA_VER = "consulta_normativa.ver"
 
+PARAMETRICAS_VER = "parametricas.ver"
+PARAMETRICAS_PUBLICAR = "parametricas.publicar"
+
 ACCESOS_ADMINISTRAR = "accesos.administrar"
 
 CODIGOS_PERMISO: tuple[str, ...] = (
@@ -73,5 +76,7 @@ CODIGOS_PERMISO: tuple[str, ...] = (
     INDICADORES_VER,
     INDICADORES_CREAR,
     CONSULTA_NORMATIVA_VER,
+    PARAMETRICAS_VER,
+    PARAMETRICAS_PUBLICAR,
     ACCESOS_ADMINISTRAR,
 )

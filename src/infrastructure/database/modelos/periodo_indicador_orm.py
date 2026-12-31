@@ -5,9 +5,13 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, Uuid, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import JSON
 
 from src.infrastructure.database.base import Base
+
+_MAPA_JSON = JSON().with_variant(JSONB(), "postgresql")
 
 
 class PeriodoIndicadorORM(Base):
@@ -50,6 +54,10 @@ class PeriodoIndicadorORM(Base):
     desviacion_absoluta_severidad: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     desviacion_porcentual_severidad: Mapped[Decimal | None] = mapped_column(
         Numeric(14, 2), nullable=True
+    )
+    vigencias_indicadores: Mapped[dict[str, str] | None] = mapped_column(
+        _MAPA_JSON,
+        nullable=True,
     )
     fecha_creacion: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

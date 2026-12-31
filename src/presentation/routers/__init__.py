@@ -51,6 +51,7 @@ from src.presentation.routers.indicadores_router import router as indicadores_ro
 from src.presentation.routers.matriz_riesgos_router import (
     router as matriz_riesgos_router,
 )
+from src.presentation.routers.parametricas_router import router as parametricas_router
 from src.presentation.routers.ping_router import router as ping_router
 from src.presentation.routers.planes_mejora_router import (
     router as planes_mejora_router,
@@ -77,6 +78,7 @@ api_router.include_router(auth_router, prefix=settings.api_prefix)
 api_router.include_router(empresas_router, prefix=settings.api_prefix)
 api_router.include_router(accesos_router, prefix=settings.api_prefix)
 api_router.include_router(indicadores_router, prefix=settings.api_prefix)
+api_router.include_router(parametricas_router, prefix=settings.api_prefix)
 api_router.include_router(archivos_documentales_router, prefix=settings.api_prefix)
 api_router.include_router(catalogo_documentos_router, prefix=settings.api_prefix)
 api_router.include_router(documentos_empresa_router, prefix=settings.api_prefix)

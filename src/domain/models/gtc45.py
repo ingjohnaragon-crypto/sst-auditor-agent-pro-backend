@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 
+# Respaldo si no hay vigencia publicada. El motor lee `EscalasGtc45`.
 ND_VALIDOS: frozenset[int] = frozenset({10, 6, 2, 0})
 NE_VALIDOS: frozenset[int] = frozenset({4, 3, 2, 1})
 NC_VALIDOS: frozenset[int] = frozenset({100, 60, 25, 10})

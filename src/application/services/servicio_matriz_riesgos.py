@@ -1,5 +1,6 @@
 """Casos de uso de la matriz de riesgos GTC 45."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from src.application.dto.matriz_riesgo import (
@@ -18,6 +19,12 @@ from src.application.dto.matriz_riesgo import (
     SolicitudUpsertEvaluacion,
 )
 from src.application.mappers.mapper_matriz_riesgo import MapperMatrizRiesgo
+from src.application.services.cargar_escalas_gtc45 import cargar_escalas_gtc45
+from src.application.services.congelar_vigencias import (
+    capturar_mapa_vigencias,
+    detalle_vigencias,
+    marcar_usos,
+)
 from src.domain.exceptions.autoevaluacion import EmpresaNoEncontradaError
 from src.domain.exceptions.matriz_riesgo import (
     ControlNoEncontradoError,
@@ -26,6 +33,7 @@ from src.domain.exceptions.matriz_riesgo import (
     ProcesoNoEncontradoError,
 )
 from src.domain.models.control_riesgo import ControlRiesgo
+from src.domain.models.escalas_gtc45 import CODIGOS_GTC45
 from src.domain.models.evaluacion_riesgo import EvaluacionRiesgo
 from src.domain.models.peligro import Peligro
 from src.domain.models.proceso_actividad import ProcesoActividad
@@ -34,6 +42,7 @@ from src.domain.repositories.repositorio_empresa import RepositorioEmpresa
 from src.domain.repositories.repositorio_evaluacion_riesgo import (
     RepositorioEvaluacionRiesgo,
 )
+from src.domain.repositories.repositorio_parametro_normativo import RepositorioParametroNormativo
 from src.domain.repositories.repositorio_peligro import RepositorioPeligro
 from src.domain.repositories.repositorio_proceso_actividad import (
     RepositorioProcesoActividad,
@@ -50,12 +59,14 @@ class ServicioMatrizRiesgos:
         repositorio_peligro: RepositorioPeligro,
         repositorio_evaluacion: RepositorioEvaluacionRiesgo,
         repositorio_control: RepositorioControlRiesgo,
+        repositorio_parametro: RepositorioParametroNormativo | None = None,
     ) -> None:
         self._empresas = repositorio_empresa
         self._procesos = repositorio_proceso
         self._peligros = repositorio_peligro
         self._evaluaciones = repositorio_evaluacion
         self._controles = repositorio_control
+        self._parametros = repositorio_parametro
 
     async def _exigir_empresa(self, empresa_id: UUID) -> None:
         if await self._empresas.buscar_por_id(empresa_id) is None:
@@ -160,13 +171,17 @@ class ServicioMatrizRiesgos:
         evaluacion = await self._evaluaciones.buscar_por_peligro(peligro_id)
         if evaluacion is None:
             raise EvaluacionNoEncontradaError()
-        return MapperMatrizRiesgo.evaluacion_a_respuesta(evaluacion)
+        return await self._evaluacion_a_respuesta(evaluacion)
 
     async def upsert_evaluacion(
         self, peligro_id: UUID, dto: SolicitudUpsertEvaluacion
     ) -> tuple[RespuestaEvaluacionRiesgo, bool]:
         """Retorna (respuesta, creado)."""
         await self._exigir_peligro(peligro_id)
+        mapa = await capturar_mapa_vigencias(
+            self._parametros, CODIGOS_GTC45, datetime.now(UTC).date()
+        )
+        escalas = await cargar_escalas_gtc45(self._parametros, mapa_vigencias=mapa or None)
         existente = await self._evaluaciones.buscar_por_peligro(peligro_id)
         if existente is None:
             evaluacion = EvaluacionRiesgo.crear(
@@ -174,6 +189,7 @@ class ServicioMatrizRiesgos:
                 nivel_deficiencia=dto.nivel_deficiencia,
                 nivel_exposicion=dto.nivel_exposicion,
                 nivel_consecuencia=dto.nivel_consecuencia,
+                escalas=escalas,
             )
             creado = True
         else:
@@ -181,11 +197,14 @@ class ServicioMatrizRiesgos:
                 dto.nivel_deficiencia,
                 dto.nivel_exposicion,
                 dto.nivel_consecuencia,
+                escalas=escalas,
             )
             evaluacion = existente
             creado = False
+        evaluacion.vigencias_gtc45 = mapa
         guardada = await self._evaluaciones.guardar(evaluacion)
-        return MapperMatrizRiesgo.evaluacion_a_respuesta(guardada), creado
+        await marcar_usos(self._parametros, mapa)
+        return await self._evaluacion_a_respuesta(guardada), creado
 
     async def listar_controles(self, evaluacion_id: UUID) -> list[RespuestaControlRiesgo]:
         await self._exigir_evaluacion(evaluacion_id)
@@ -235,7 +254,21 @@ class ServicioMatrizRiesgos:
                 )
                 for item in nodo["peligros"]
             ]
+            for peligro_resp in peligros_resp:
+                if peligro_resp.evaluacion is not None:
+                    peligro_resp.evaluacion.detalle_vigencias = await detalle_vigencias(
+                        self._parametros, peligro_resp.evaluacion.vigencias_gtc45
+                    )
             procesos_resp.append(
                 MapperMatrizRiesgo.nodo_proceso_a_respuesta(nodo["proceso"], peligros_resp)
             )
         return RespuestaMatrizRiesgos(empresa_id=empresa_id, procesos=procesos_resp)
+
+    async def _evaluacion_a_respuesta(
+        self, evaluacion: EvaluacionRiesgo
+    ) -> RespuestaEvaluacionRiesgo:
+        respuesta = MapperMatrizRiesgo.evaluacion_a_respuesta(evaluacion)
+        respuesta.detalle_vigencias = await detalle_vigencias(
+            self._parametros, evaluacion.vigencias_gtc45
+        )
+        return respuesta

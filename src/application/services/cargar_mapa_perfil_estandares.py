@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -22,10 +21,9 @@ def _cargar_dict(ruta: Path) -> dict[str, Any]:
     return payload
 
 
-@lru_cache(maxsize=1)
 def cargar_mapa_perfil_estandares(
     ruta: str | None = None,
 ) -> MapaPerfilEstandares:
-    """Carga (y cachea) el mapa de numerales no aplicables por perfil."""
+    """Carga el mapa de numerales no aplicables por perfil. Sin caché de proceso."""
     path = Path(ruta) if ruta else RUTA_MAPA_PERFIL_POR_DEFECTO
     return MapaPerfilEstandares.desde_dict(_cargar_dict(path))

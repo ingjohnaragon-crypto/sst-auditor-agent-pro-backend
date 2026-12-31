@@ -39,8 +39,8 @@ async def test_should_cargar_once_funcionalidades_con_acciones_del_catalogo(
     funcionalidades = await repositorio.listar_funcionalidades()
     permisos = await repositorio.listar()
 
-    assert total_funcionalidades == 11
-    assert len(funcionalidades) == 11
+    assert total_funcionalidades == 12
+    assert len(funcionalidades) == 12
     assert {item.codigo for item in funcionalidades} == {
         definicion.codigo for definicion in CATALOGO_FUNCIONALIDADES
     }
@@ -55,7 +55,7 @@ async def test_should_no_duplicar_filas_when_cargar_dos_veces(sesion: AsyncSessi
     segunda = await cargar_catalogo_accesos(sesion)
 
     assert primera == segunda
-    assert primera == (11, len(CODIGOS_PERMISO))
+    assert primera == (12, len(CODIGOS_PERMISO))
 
 
 def test_should_existir_cada_constante_de_dominio_en_el_catalogo() -> None:

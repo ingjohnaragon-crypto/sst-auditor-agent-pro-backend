@@ -3,7 +3,7 @@
 Uso:
     poetry run python -m scripts.sembrar_datos
 
-Orden: estándares mínimos → catálogos GTC 45.
+Orden: estándares mínimos → catálogos GTC 45 → paramétricas GTC 45.
 Opcional: si existen ADMIN_INICIAL_*, también crea el admin (no falla si faltan).
 
 No se ejecuta al importar ni en el lifespan de FastAPI.
@@ -18,6 +18,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from src.infrastructure.database.semillas.perfiles_accesos import sembrar_perfiles_accesos
+from src.infrastructure.database.semillas.semilla_parametricas import (
+    sembrar_parametricas_gtc45,
+    sembrar_parametricas_indicadores,
+    sembrar_parametricas_res312,
+)
 from src.infrastructure.database.sesion import obtener_fabrica_sesiones
 
 from scripts.crear_usuario_admin import crear_usuario_admin
@@ -55,6 +60,24 @@ async def sembrar_datos() -> None:
                 "Catálogos GTC 45: creados=%s omitidos=%s",
                 creados_c,
                 omitidos_c,
+            )
+            creados_p, omitidos_p = await sembrar_parametricas_gtc45(sesion)
+            logger.info(
+                "Paramétricas GTC 45: creados=%s omitidos=%s",
+                creados_p,
+                omitidos_p,
+            )
+            creados_r, omitidos_r = await sembrar_parametricas_res312(sesion)
+            logger.info(
+                "Paramétricas Res. 0312: creados=%s omitidos=%s",
+                creados_r,
+                omitidos_r,
+            )
+            creados_i, omitidos_i = await sembrar_parametricas_indicadores(sesion)
+            logger.info(
+                "Paramétricas indicadores: creados=%s omitidos=%s",
+                creados_i,
+                omitidos_i,
             )
             creados_t, omitidos_t = await sembrar_tipos_documento_sst(sesion)
             logger.info(
